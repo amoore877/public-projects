@@ -356,7 +356,7 @@ go test -cover ./...          # target: 90% or more in every package
 6. ✅ **Command bar + help overlay.**
 7. ✅ **Polish:** narrow-terminal layout, error banners, README usage docs.
 
-Milestones 8–12 are the [Rulesets](#rulesets) work; 13a–13b are [Undo and redo](#undo-and-redo); 14a–14b are the [Dice roller](#dice-roller); 15a–15c are [Dice in damage and healing](#dice-in-damage-and-healing); 16 is [Carry over PCs between fights](#carry-over-pcs-between-fights); 17 is [Quick initiative pass](#quick-initiative-pass); 18 is [Fuzzy jump](#fuzzy-jump); 19 is [Rename](#rename); 20 is [Counters and resources](#counters-and-resources); 21 is [Round countdowns](#round-countdowns); 22 is [End-of-turn durations](#end-of-turn-durations).
+Milestones 8–12 are the [Rulesets](#rulesets) work; 13a–13b are [Undo and redo](#undo-and-redo); 14a–14b are the [Dice roller](#dice-roller); 15a–15c are [Dice in damage and healing](#dice-in-damage-and-healing); 16 is [Carry over PCs between fights](#carry-over-pcs-between-fights); 17 is [Quick initiative pass](#quick-initiative-pass); 18 is [Fuzzy jump](#fuzzy-jump); 19 is [Rename](#rename); 20 is [Counters and resources](#counters-and-resources); 21 is [Round countdowns](#round-countdowns); 22 is [End-of-turn durations](#end-of-turn-durations); 23a–23c are [Turn-order integrity](#turn-order-integrity) (proposed).
 
 ## Rulesets
 
@@ -782,6 +782,47 @@ Built as milestone 22, for [End-of-turn durations](REQUIREMENTS.md#end-of-turn-d
 |---|---|---|
 | 22. ✅ End-of-turn durations | ET1–ET4 | `EndOfTurn` on `Condition`/`Effect`/`EffectSpec`/events, `ParseDuration`, `tickEnd` in `Next` (including unsourced effect self-expiry & Delay non-ticking), `Previous` rewind, journal wording, `:cond`/`:fx`, `c`/`e` prompts, `table.go` rendering, README, unit tests across `combat`/`journal`/`command`/`tui`, and E2E story (end-of-turn condition & effect, expiry on leaving turn, log stamp, `p` rewind). |
 
+## Turn-order integrity
+
+Proposed as milestone 23, from the 2026-11-28 bug sweep. Not built yet. The decisions are D75–D78, still open (see [Open questions](#open-questions)).
+
+Six confirmed bugs share one root cause: whether a row has already had its countdown this round is inferred from where it sits in the order, and Delay, `MoveEffects`, removing a source, or moving the turn holder earlier all change where rows sit. Each needs a repro test turned into a regression test before its fix.
+
+| # | Ruleset | What goes wrong | Where |
+|---|---|---|---|
+| T1 | 3.5e | Delay with `LeaveEffects` (or removing the source with `KeepEffects`) breaks the effect's pin to its source (`src.Initiative == fx.Initiative`). The effect re-sorts after everyone tied at that count, gets a second turn this round, and ticks twice. | `orderKey` (encounter.go), `Remove` (combatants.go) |
+| T2 | 3.5e | `MoveEffects` while the pinned *effect* holds the turn moves the current row later without the Delay handling, so every row in between is skipped. | `SetInitiative` (combatants.go): the Delay check only runs when `id == e.Current` |
+| T3 | 3.5e | `MoveEffects` Delay of a pinned end-of-turn effect that already ran: `Delayed` skips only the start-of-turn tick, so `tickEnd` runs a second time when its shifted row ends. | `SetInitiative`, `tickEnd` (turns.go) |
+| T4 | 5e | Removing a source on its own turn with `KeepEffects`: the effect already ticked at the source's turn start, becomes unsourced, and ticks again on its own row the same round. | `Remove`, `passTurn` |
+| T5 | both | Moving the turn holder earlier keeps the turn (RS10), but the next `n` goes to the row after the new slot, which has already acted, and ticks its durations and resources again. | `SetInitiative` |
+| T6 | both | `p` after a Delay restores the turn but not the delayer's initiative, so the delayer stays at its later count and the next `n` wraps the round, skipping everyone between (the G10 problem again). | `Previous` (turns.go) |
+
+### How it would work
+
+- **D75. Track "ticked this round" explicitly.** Each `Combatant` and `Effect` gets `TickedRound int` (and `EndTickedRound int` for end-of-turn items), set by `tick` and `tickEnd` and saved in `TurnRecord` for rewind. A tick is skipped when it already happened this round. This replaces `Encounter.Delayed`'s "skip one countdown" role (D36) with a rule that holds however the row got where it is, so T1, T3, T4 and T5 can't double-tick. Conditions anchored to a removed source get the source's value, which also settles the re-anchoring gap in ET2.
+- **D76. Give a pinned effect a stable slot.** `Effect.Slot` holds the source's `AddedSeq` when the effect is pinned (3.5e, FixedAnchor), and `orderKey` uses it even after the source moves or leaves. That fixes T1's order change on its own, not just the double tick.
+- **D77. Run the Delay check whenever the current row moves.** In `SetInitiative`, use "the current row's position changed past the row after it", not "the edited row is the current row", and work out the next unmoved row from the current row's *old* index (T2). Moving earlier (T5) records the old next row in `TurnRecord`, and the next `Next` resumes from it.
+- **D78. Rewinding a Delay undoes the Delay.** The Delay's `TurnRecord` stores each moved row's `From` initiative, and `Previous` puts them back (T6). That's what a DM means by `p` straight after stepping aside. `u` already covers it, but `p` shouldn't leave the order broken.
+
+### Build order
+
+| Milestone | Covers | Notes |
+|---|---|---|
+| 23a. Ticked-this-round | D75, T3, T4, T5 | Schema v3, which still loads v2 files with zeros meaning "not yet". Remove `Delayed` only once every Delay test passes on the new field. |
+| 23b. Stable effect slot | D76, T1 | Includes an E2E 3.5e story: Delay with a tie, effect stays put. |
+| 23c. Delay edges | D77, D78, T2, T6 | Rewind tests for every row in the T table. |
+
+### Other gaps from the sweep (not yet planned)
+
+- **Line editing by grapheme.** The prompt editor moves and deletes by rune, so a decomposed accent (`Zoé` as `e` + U+0301, common in names pasted on macOS) splits from its letter. Step by grapheme cluster (`rivo/uniseg`, already in the module graph through `x/ansi`) or normalise to NFC on input. Fuzzy jump should also fold accents (`zoe` finds `Zoë`).
+- **No lock on the state file.** Two `dmct` processes on one `--state` share the fixed `<path>.tmp` name and can interleave writes. Take an advisory `flock` at Open and use `os.CreateTemp` in the same directory.
+- **The default log path is relative to the working directory**, and is stored relative, so resuming from another folder writes the log elsewhere. Resolve it against the state file's directory and store it absolute.
+- **Startup doesn't check that the state folder is writable.** A mistyped `--state` folder only shows up as a red banner on the first change.
+- **Grammar words in names.** `by`, `from`, `on`, `at`, `--`, `xN` and trailing numbers in names can collide with command syntax. `:fx` now retries the keyword split and exact comma names resolve, but a quoting form (`"Protection from Energy"`) would cover all of them.
+- **Command history drops the draft.** `↑` then `↓` back to the end clears what was being typed; shells keep it.
+- **Errors only half reported.** `Session.Close` ignores the log's close error, and a short write in `journal.Writer.flush` could leave a partial line while the writer thinks nothing changed.
+- **`E` on an empty Setup** archives an empty fight.
+
 ## Open questions
 
 The end-combat, duration, and condition-list questions were settled as D13, D12, and D14. Open for the ruleset work:
@@ -811,6 +852,8 @@ For counters and resources, settled 2026-11-22: display inline in the Conditions
 For round countdowns, settled 2026-11-22: tick at start of each new round (`N TEXT` or `rN TEXT`), show in a compact banner line when active, alert on the status line and log on expiry, restored by `p` rewind and `u` undo (`A` / `:timer`, D69–D71).
 
 For end-of-turn durations, settled 2026-11-22: applies to both conditions and area effects via trailing `e` (`1e`, `2e`), ticks when `n` leaves the anchor's turn, displays as `(1e)` / `1e rd`, and rewinds cleanly with `p` (D72–D74).
+
+Open for turn-order integrity (milestone 23): whether "ticked this round" fully replaces `Delayed` (D75); whether a pinned effect should keep its slot after its source leaves or rejoin the effects group from the next round (D76); and whether `p` straight after a Delay should undo the Delay or only the turn (D78).
 
 ## Future features
 
