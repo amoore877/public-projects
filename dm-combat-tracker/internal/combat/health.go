@@ -73,7 +73,7 @@ func (e *Encounter) AddTempHP(id RowID, n int) ([]Event, error) {
 		return nil, err
 	}
 	from := c.TempHP
-	c.TempHP += n
+	c.TempHP = min(c.TempHP+n, MaxAmount)
 	return []Event{TempHPSet{EventMeta: e.meta(), ID: c.ID, Name: c.Name, From: from, To: c.TempHP, Added: true}}, nil
 }
 
@@ -88,8 +88,8 @@ func (e *Encounter) SetMaxHP(id RowID, n int) ([]Event, error) {
 	if err != nil {
 		return nil, err
 	}
-	if n < 1 {
-		return nil, fmt.Errorf("%w: max HP must be at least 1", ErrInvalid)
+	if n < 1 || n > MaxAmount {
+		return nil, fmt.Errorf("%w: max HP must be 1–%d", ErrInvalid, MaxAmount)
 	}
 	if n == c.MaxHP {
 		return nil, nil
@@ -110,7 +110,7 @@ func (e *Encounter) NonlethalDamage(id RowID, n int) ([]Event, error) {
 		return nil, err
 	}
 	before := e.HealthState(c)
-	c.Nonlethal += n
+	c.Nonlethal = min(c.Nonlethal+n, MaxAmount)
 	evs := []Event{NonlethalDamaged{EventMeta: e.meta(), ID: c.ID, Name: c.Name, Amount: n, Total: c.Nonlethal}}
 	return append(evs, e.stateChange(c, before)...), nil
 }
@@ -139,8 +139,8 @@ func (e *Encounter) hpTarget(id RowID, n int) (*Combatant, error) {
 	if err := e.checkEditable(); err != nil {
 		return nil, err
 	}
-	if n < 0 {
-		return nil, fmt.Errorf("%w: amount can't be negative", ErrInvalid)
+	if n < 0 || n > MaxAmount {
+		return nil, fmt.Errorf("%w: amount must be 0–%d", ErrInvalid, MaxAmount)
 	}
 	return e.mustCombatant(id)
 }

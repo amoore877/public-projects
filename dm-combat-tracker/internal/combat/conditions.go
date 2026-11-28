@@ -50,7 +50,7 @@ func (e *Encounter) AddConditionEnd(id RowID, name string, rounds *int, endOfTur
 	if err != nil {
 		return 0, nil, err
 	}
-	name = strings.TrimSpace(name)
+	name = cleanText(name)
 	if name == "" {
 		return 0, nil, fmt.Errorf("%w: condition name is required", ErrInvalid)
 	}
@@ -71,7 +71,7 @@ func (e *Encounter) AddConditionEnd(id RowID, name string, rounds *int, endOfTur
 		}
 		sourceName = src.Name
 	}
-	cond := &Condition{ID: e.newID(), Name: name, Remaining: copyIntPtr(rounds), EndOfTurn: endOfTurn, Note: strings.TrimSpace(note), SourceID: source}
+	cond := &Condition{ID: e.newID(), Name: name, Remaining: copyIntPtr(rounds), EndOfTurn: endOfTurn, Note: cleanText(note), SourceID: source}
 	c.Conditions = append(c.Conditions, cond)
 	return cond.ID, []Event{ConditionApplied{
 		EventMeta: e.meta(), TargetID: c.ID, Target: c.Name,

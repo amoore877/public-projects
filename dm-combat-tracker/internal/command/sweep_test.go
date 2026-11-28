@@ -77,3 +77,37 @@ func TestDoubleEndOfTurnMarkerIsNotADuration(t *testing.T) {
 		t.Fatalf("1ee: %v", err)
 	}
 }
+
+func TestNameWithCommaIsTargetableByFullName(t *testing.T) {
+	e := encounter(t)
+	run(t, e, ":add Smith, John 12 7")
+	run(t, e, ":dmg smith, john 3")
+	c, _ := e.Combatant(find(t, e, "Smith, John"))
+	if c.HP != 4 {
+		t.Fatalf("HP %d", c.HP)
+	}
+	// A real list still splits.
+	run(t, e, ":dmg g2, g3 1")
+	g3, _ := e.Combatant(find(t, e, "Goblin 3"))
+	if g3.HP != 6 {
+		t.Fatalf("goblin 3 HP %d", g3.HP)
+	}
+}
+
+func TestHugeAmountsAreRefused(t *testing.T) {
+	e := encounter(t)
+	big := "9223372036854775807"
+	for _, line := range []string{":heal g2 " + big, ":dmg g2 " + big, ":temp g2 " + big} {
+		cmd, err := Parse(e, line)
+		if err == nil {
+			_, err = cmd.Op(e)
+		}
+		if err == nil {
+			t.Errorf("%s: accepted", line)
+		}
+	}
+	g2, _ := e.Combatant(find(t, e, "Goblin 2"))
+	if g2.HP != 7 || g2.TempHP != 0 {
+		t.Fatalf("goblin 2 changed: %+v", g2)
+	}
+}

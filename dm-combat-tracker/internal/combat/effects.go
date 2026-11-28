@@ -2,7 +2,6 @@ package combat
 
 import (
 	"fmt"
-	"strings"
 )
 
 // EffectSpec describes an area effect to start.
@@ -22,7 +21,7 @@ func (e *Encounter) AddEffect(spec EffectSpec) (RowID, []Event, error) {
 	if err := e.checkEditable(); err != nil {
 		return 0, nil, err
 	}
-	name := strings.TrimSpace(spec.Name)
+	name := cleanText(spec.Name)
 	if name == "" {
 		return 0, nil, fmt.Errorf("%w: effect name is required", ErrInvalid)
 	}
@@ -61,7 +60,7 @@ func (e *Encounter) AddEffect(spec EffectSpec) (RowID, []Event, error) {
 		Remaining:  copyIntPtr(spec.Rounds),
 		EndOfTurn:  endOfTurn,
 		Targets:    targets,
-		Note:       strings.TrimSpace(spec.Note),
+		Note:       cleanText(spec.Note),
 		AddedSeq:   e.newSeq(),
 	}
 	e.Effects = append(e.Effects, fx)
@@ -128,7 +127,7 @@ func (e *Encounter) EndEffect(id RowID, reason string) ([]Event, error) {
 	}
 	order := e.Order()
 	oldIdx := indexOf(order, e.Current)
-	evs := []Event{EffectEnded{EventMeta: e.meta(), ID: fx.ID, Name: fx.Name, Reason: strings.TrimSpace(reason)}}
+	evs := []Event{EffectEnded{EventMeta: e.meta(), ID: fx.ID, Name: fx.Name, Reason: cleanText(reason)}}
 	e.dropEffect(id)
 	if e.Current == id && e.Status == Active {
 		evs = append(evs, e.passTurn(order, oldIdx)...)

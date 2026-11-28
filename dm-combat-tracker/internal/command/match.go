@@ -108,6 +108,16 @@ func resolveList(enc *combat.Encounter, text string, kind rowKind) ([]combat.Row
 	if strings.TrimSpace(text) == "" {
 		return nil, fmt.Errorf("missing %s name", kind.noun())
 	}
+	if strings.Contains(text, ",") {
+		// A name may itself contain a comma ("Smith, John"); its exact
+		// full name wins over reading the comma as a separator.
+		q := normalize(text)
+		for _, r := range enc.Order() {
+			if (kind != combatantRow || r.Combatant != nil) && (kind != effectRow || r.Effect != nil) && normalize(r.Name()) == q {
+				return []combat.RowID{r.ID()}, nil
+			}
+		}
+	}
 	var out []combat.RowID
 	for _, part := range strings.Split(text, ",") {
 		id, err := resolve(enc, part, kind)

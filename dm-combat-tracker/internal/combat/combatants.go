@@ -18,9 +18,9 @@ type CombatantSpec struct {
 }
 
 func (s *CombatantSpec) validate(hpFloor int) error {
-	s.Name = strings.TrimSpace(s.Name)
-	if s.Name == "" {
-		return fmt.Errorf("%w: name is required", ErrInvalid)
+	s.Name = cleanText(s.Name)
+	if err := checkRowName(s.Name); err != nil {
+		return err
 	}
 	if s.Kind == "" {
 		s.Kind = NPC
@@ -28,15 +28,16 @@ func (s *CombatantSpec) validate(hpFloor int) error {
 	if s.Kind != PC && s.Kind != NPC {
 		return fmt.Errorf("%w: kind must be pc or npc", ErrInvalid)
 	}
-	if s.MaxHP < 1 {
-		return fmt.Errorf("%w: max HP must be at least 1", ErrInvalid)
+	if s.MaxHP < 1 || s.MaxHP > MaxAmount {
+		return fmt.Errorf("%w: max HP must be 1–%d", ErrInvalid, MaxAmount)
 	}
 	if s.HP != nil && (*s.HP < hpFloor || *s.HP > s.MaxHP) {
 		return fmt.Errorf("%w: HP must be between %d and max HP", ErrInvalid, hpFloor)
 	}
-	if s.TempHP < 0 {
-		return fmt.Errorf("%w: temp HP can't be negative", ErrInvalid)
+	if s.TempHP < 0 || s.TempHP > MaxAmount {
+		return fmt.Errorf("%w: temp HP must be 0–%d", ErrInvalid, MaxAmount)
 	}
+	s.Note = cleanText(s.Note)
 	return nil
 }
 
@@ -387,7 +388,7 @@ func (e *Encounter) SetNote(id RowID, note string) ([]Event, error) {
 	if !ok {
 		return nil, fmt.Errorf("%w: %d", ErrNotFound, id)
 	}
-	note = strings.TrimSpace(note)
+	note = cleanText(note)
 	if r.Combatant != nil {
 		r.Combatant.Note = note
 	} else {
@@ -406,9 +407,9 @@ func (e *Encounter) Rename(id RowID, name string) ([]Event, error) {
 	if !ok {
 		return nil, fmt.Errorf("%w: %d", ErrNotFound, id)
 	}
-	name = strings.TrimSpace(name)
-	if name == "" {
-		return nil, fmt.Errorf("%w: name is required", ErrInvalid)
+	name = cleanText(name)
+	if err := checkRowName(name); err != nil {
+		return nil, err
 	}
 	from := r.Name()
 	if name == from {
@@ -425,7 +426,7 @@ func (e *Encounter) Rename(id RowID, name string) ([]Event, error) {
 // LogNote records a manual one-line log entry. It doesn't change state, and
 // is allowed in any status.
 func (e *Encounter) LogNote(text string) ([]Event, error) {
-	text = strings.TrimSpace(text)
+	text = cleanText(text)
 	if text == "" {
 		return nil, fmt.Errorf("%w: empty note", ErrInvalid)
 	}

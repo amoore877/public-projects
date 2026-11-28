@@ -17,16 +17,16 @@ func (e *Encounter) SetResource(id RowID, name string, cur int, maxVal *int, res
 	if err != nil {
 		return nil, err
 	}
-	name = strings.TrimSpace(name)
+	name = cleanText(name)
 	if name == "" {
 		return nil, fmt.Errorf("%w: resource name is required", ErrInvalid)
 	}
-	if cur < 0 {
-		return nil, fmt.Errorf("%w: resource value can't be negative", ErrInvalid)
+	if cur < 0 || cur > MaxAmount {
+		return nil, fmt.Errorf("%w: resource value must be 0–%d", ErrInvalid, MaxAmount)
 	}
 	if maxVal != nil {
-		if *maxVal < 1 {
-			return nil, fmt.Errorf("%w: resource max must be at least 1", ErrInvalid)
+		if *maxVal < 1 || *maxVal > MaxAmount {
+			return nil, fmt.Errorf("%w: resource max must be 1–%d", ErrInvalid, MaxAmount)
 		}
 		if cur > *maxVal {
 			cur = *maxVal
@@ -63,12 +63,12 @@ func (e *Encounter) SetResourceCurrent(id RowID, name string, cur int) ([]Event,
 	if err != nil {
 		return nil, err
 	}
-	name = strings.TrimSpace(name)
+	name = cleanText(name)
 	if name == "" {
 		return nil, fmt.Errorf("%w: resource name is required", ErrInvalid)
 	}
-	if cur < 0 {
-		return nil, fmt.Errorf("%w: resource value can't be negative", ErrInvalid)
+	if cur < 0 || cur > MaxAmount {
+		return nil, fmt.Errorf("%w: resource value must be 0–%d", ErrInvalid, MaxAmount)
 	}
 	if existing := findResource(c, name); existing != nil {
 		if existing.Max != nil && cur > *existing.Max {
@@ -96,15 +96,14 @@ func (e *Encounter) AdjustResource(id RowID, name string, delta int) ([]Event, e
 	if err != nil {
 		return nil, err
 	}
-	name = strings.TrimSpace(name)
+	name = cleanText(name)
 	existing := findResource(c, name)
 	if existing == nil {
 		return nil, fmt.Errorf("%w: %s has no resource %q", ErrNotFound, c.Name, name)
 	}
-	next := existing.Current + delta
-	if next < 0 {
-		next = 0
-	}
+	// Clamp delta first so the sum can't overflow.
+	next := existing.Current + min(max(delta, -MaxAmount), MaxAmount)
+	next = min(max(next, 0), MaxAmount)
 	if existing.Max != nil && next > *existing.Max {
 		next = *existing.Max
 	}
@@ -127,7 +126,7 @@ func (e *Encounter) RemoveResource(id RowID, name string) ([]Event, error) {
 	if err != nil {
 		return nil, err
 	}
-	name = strings.TrimSpace(name)
+	name = cleanText(name)
 	for i, r := range c.Resources {
 		if strings.EqualFold(r.Name, name) {
 			removed := r.Name

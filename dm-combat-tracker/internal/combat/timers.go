@@ -2,7 +2,6 @@ package combat
 
 import (
 	"fmt"
-	"strings"
 )
 
 // AddTimer adds a standalone round countdown that fires after rounds new rounds
@@ -11,12 +10,12 @@ func (e *Encounter) AddTimer(name string, rounds int) (RowID, []Event, error) {
 	if err := e.checkEditable(); err != nil {
 		return 0, nil, err
 	}
-	name = strings.TrimSpace(name)
+	name = cleanText(name)
 	if name == "" {
 		return 0, nil, fmt.Errorf("%w: timer name is required", ErrInvalid)
 	}
-	if rounds < 1 {
-		return 0, nil, fmt.Errorf("%w: countdown must be at least 1 round", ErrInvalid)
+	if rounds < 1 || rounds > MaxAmount {
+		return 0, nil, fmt.Errorf("%w: countdown must be 1–%d rounds", ErrInvalid, MaxAmount)
 	}
 	t := &Timer{ID: e.newID(), Name: name, Remaining: rounds}
 	e.Timers = append(e.Timers, t)
