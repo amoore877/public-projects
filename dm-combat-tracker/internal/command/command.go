@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/amoore877/public-projects/dm-combat-tracker/internal/combat"
 	"github.com/amoore877/public-projects/dm-combat-tracker/internal/dice"
@@ -97,7 +98,10 @@ var aliases = map[string]string{
 // the current encounter, resolving names to rows.
 func Parse(enc *combat.Encounter, line string) (Command, error) {
 	line = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(line), ":"))
-	verb, rest, _ := strings.Cut(line, " ")
+	verb, rest := line, ""
+	if i := strings.IndexFunc(line, unicode.IsSpace); i >= 0 {
+		verb, rest = line[:i], line[i:]
+	}
 	verb = strings.ToLower(verb)
 	if a, ok := aliases[verb]; ok {
 		verb = a
@@ -482,7 +486,7 @@ func parseCond(enc *combat.Encounter, rest string) (Command, error) {
 		last := nameWords[len(nameWords)-1]
 		if n, eot, err := combat.ParseDuration(last); err == nil {
 			rounds, endOfTurn, nameWords = &n, eot, nameWords[:len(nameWords)-1]
-		} else if _, err := strconv.Atoi(strings.TrimRight(last, "eE")); err == nil {
+		} else if _, err := strconv.Atoi(trimOneE(last)); err == nil {
 			return Command{}, errors.New("duration must be at least 1 round")
 		}
 	}
@@ -500,10 +504,11 @@ func parseUncond(enc *combat.Encounter, words []string) (Command, error) {
 	}
 	// Try each split, longest target first, keeping the first that has the condition.
 	var lastErr error
+	noCond := false
 	for k := len(words) - 1; k >= 1; k-- {
 		id, err := resolve(enc, strings.Join(words[:k], " "), combatantRow)
 		if err != nil {
-			if lastErr == nil || k == 1 {
+			if lastErr == nil || (k == 1 && !noCond) {
 				lastErr = err
 			}
 			continue
@@ -512,7 +517,7 @@ func parseUncond(enc *combat.Encounter, words []string) (Command, error) {
 		name := strings.Join(words[k:], " ")
 		cond, ok := c.FindCondition(name)
 		if !ok {
-			lastErr = fmt.Errorf("%s has no condition %q", c.Name, name)
+			lastErr, noCond = fmt.Errorf("%s has no condition %q", c.Name, name), true
 			continue
 		}
 		condID := cond.ID
@@ -522,13 +527,46 @@ func parseUncond(enc *combat.Encounter, words []string) (Command, error) {
 }
 
 func parseFX(enc *combat.Encounter, words []string) (Command, error) {
+	// Spell names can contain the keywords ("Protection from Evil and Good"),
+	// so if splitting at the first keywords fails, read the earliest ones as
+	// part of the name and try again, keeping the first error if none works.
+	var firstErr error
+	for literal := 0; literal <= len(words); literal++ {
+		cmd, err, more := parseFXSplit(enc, words, literal)
+		if err == nil {
+			return cmd, nil
+		}
+		if firstErr == nil {
+			firstErr = err
+		}
+		if !more {
+			break
+		}
+	}
+	return Command{}, firstErr
+}
+
+// parseFXSplit parses :fx with the first literal keyword words read as part
+// of the effect name. more reports whether a further keyword word exists.
+func parseFXSplit(enc *combat.Encounter, words []string, literal int) (_ Command, _ error, more bool) {
 	usage := errors.New("usage: :fx NAME [ROUNDS] [from SOURCE] [at INIT] [on TARGETS]")
 	// Split at the keywords; the name is everything before the first one.
 	parts := map[string][]string{}
 	cur := "name"
+	keywords, totalKW := 0, 0
+	for _, w := range words {
+		switch strings.ToLower(w) {
+		case "from", "at", "on":
+			totalKW++
+		}
+	}
 	for _, w := range words {
 		switch lw := strings.ToLower(w); lw {
 		case "from", "at", "on":
+			keywords++
+			if keywords <= literal && cur == "name" {
+				break
+			}
 			if _, seen := parts[lw]; !seen && cur != lw {
 				cur = lw
 				parts[cur] = []string{}
@@ -539,39 +577,39 @@ func parseFX(enc *combat.Encounter, words []string) (Command, error) {
 	}
 	nameWords := parts["name"]
 	if len(nameWords) == 0 {
-		return Command{}, usage
+		return Command{}, usage, false
 	}
 	spec := combat.EffectSpec{}
 	if len(nameWords) > 1 {
 		last := nameWords[len(nameWords)-1]
 		if n, eot, err := combat.ParseDuration(last); err == nil {
 			spec.Rounds, spec.EndOfTurn, nameWords = &n, eot, nameWords[:len(nameWords)-1]
-		} else if _, err := strconv.Atoi(strings.TrimRight(last, "eE")); err == nil {
-			return Command{}, errors.New("duration must be at least 1 round")
+		} else if _, err := strconv.Atoi(trimOneE(last)); err == nil {
+			return Command{}, errors.New("duration must be at least 1 round"), totalKW > literal
 		}
 	}
 	spec.Name = strings.Join(nameWords, " ")
 	if src, ok := parts["from"]; ok {
 		id, err := resolve(enc, strings.Join(src, " "), combatantRow)
 		if err != nil {
-			return Command{}, fmt.Errorf("source: %w", err)
+			return Command{}, fmt.Errorf("source: %w", err), totalKW > literal
 		}
 		spec.SourceID = id
 	}
 	if at, ok := parts["at"]; ok {
 		v, err := combat.ParseInitiative(strings.Join(at, ""))
 		if err != nil {
-			return Command{}, err
+			return Command{}, err, totalKW > literal
 		}
 		spec.Initiative = &v
 	}
 	if spec.SourceID == 0 && spec.Initiative == nil {
-		return Command{}, errors.New("an effect needs a source (from NAME) or an initiative (at N)")
+		return Command{}, errors.New("an effect needs a source (from NAME) or an initiative (at N)"), totalKW > literal
 	}
 	if on, ok := parts["on"]; ok {
 		ids, err := resolveList(enc, strings.Join(on, " "), combatantRow)
 		if err != nil {
-			return Command{}, err
+			return Command{}, err, totalKW > literal
 		}
 		spec.Targets = ids
 	}
@@ -580,7 +618,7 @@ func parseFX(enc *combat.Encounter, words []string) (Command, error) {
 		id, evs, err := e.AddEffect(spec)
 		*created = id
 		return evs, err
-	}}, nil
+	}}, nil, false
 }
 
 func parseFXTargets(enc *combat.Encounter, verb string, words []string) (Command, error) {
@@ -733,4 +771,12 @@ func ParseHP(text string, floor int) (cur *int, maxHP, temp int, err error) {
 		cur = &n
 	}
 	return cur, maxHP, temp, nil
+}
+
+// trimOneE drops one trailing end-of-turn marker, so "1ee" stays invalid.
+func trimOneE(s string) string {
+	if strings.HasSuffix(s, "e") || strings.HasSuffix(s, "E") {
+		return s[:len(s)-1]
+	}
+	return s
 }

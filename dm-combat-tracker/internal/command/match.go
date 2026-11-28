@@ -79,7 +79,8 @@ func resolve(enc *combat.Encounter, query string, kind rowKind) (combat.RowID, e
 		}
 		nBase, nNum := splitNumber(n)
 		switch {
-		case strings.HasPrefix(n, q):
+		case strings.HasPrefix(n, q) && !(qNum != "" && isDigit(n[len(q)])):
+			// "goblin1" never prefixes "goblin10" (D27).
 			loose = append(loose, r)
 		case qNum != "" && qBase != "" && nNum == qNum && strings.HasPrefix(nBase, qBase):
 			loose = append(loose, r)
@@ -153,6 +154,11 @@ func splitTargets(enc *combat.Encounter, words []string, kind rowKind, minRest i
 	}
 	var ambErr, firstErr, fallbackErr error
 	for k := len(words) - minRest; k >= minK; k-- {
+		if k >= 2 && allDigits(words[k-1]) && endsInDigit(words[k-2]) {
+			// "g1 0" would read as g10: a bare number after a word that
+			// already ends in one belongs to the rest, not the target.
+			continue
+		}
 		ids, err := resolveList(enc, strings.Join(words[:k], " "), kind)
 		if err == nil {
 			return ids, words[k:], nil
@@ -175,3 +181,19 @@ func splitTargets(enc *combat.Encounter, words []string, kind rowKind, minRest i
 	}
 	return nil, nil, fmt.Errorf("missing %s name", kind.noun())
 }
+
+func isDigit(b byte) bool { return b >= '0' && b <= '9' }
+
+func allDigits(s string) bool {
+	if s == "" {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		if !isDigit(s[i]) {
+			return false
+		}
+	}
+	return true
+}
+
+func endsInDigit(s string) bool { return s != "" && isDigit(s[len(s)-1]) }
