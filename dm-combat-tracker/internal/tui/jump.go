@@ -61,7 +61,7 @@ func (j *jumpPrompt) update(m *Model, k tea.KeyPressMsg) overlay {
 }
 
 func (j *jumpPrompt) paste(m *Model, s string) {
-	s = strings.Join(strings.Fields(s), " ")
+	s = cleanPaste(s)
 	r := []rune(s)
 	j.ed.text = append(j.ed.text[:j.ed.pos], append(r, j.ed.text[j.ed.pos:]...)...)
 	j.ed.pos += len(r)

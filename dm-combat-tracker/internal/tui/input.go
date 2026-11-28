@@ -2,6 +2,7 @@ package tui
 
 import (
 	"strings"
+	"unicode"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -198,6 +199,11 @@ func (p *inputPrompt) update(m *Model, k tea.KeyPressMsg) overlay {
 
 func (p *inputPrompt) line(width int) string {
 	label := " " + p.label + " "
+	// A long label ("Initiative (1/2) Bandit Captain (now 20):") gives way
+	// first, so what's being typed stays visible on a narrow terminal.
+	if keep := min(10, width/3); ansi.StringWidth(label) > width-keep {
+		label = fit(ansi.Truncate(label, max(1, width-keep-1), "…")+" ", width-keep)
+	}
 	return styleTitle.Render(label) + p.ed.render(max(1, width-ansi.StringWidth(label)))
 }
 
@@ -283,9 +289,21 @@ func confirm(question string, yes func(m *Model)) *choicePrompt {
 
 // paste inserts pasted text, flattened to one line.
 func (p *inputPrompt) paste(s string) {
-	s = strings.Join(strings.Fields(s), " ")
+	s = cleanPaste(s)
 	r := []rune(s)
 	p.ed.text = append(p.ed.text[:p.ed.pos], append(r, p.ed.text[p.ed.pos:]...)...)
 	p.ed.pos += len(r)
 	p.tabBase, p.err = nil, ""
+}
+
+// cleanPaste turns pasted text into one line, with control characters (such
+// as escape sequences) read as spaces so they never reach the terminal.
+func cleanPaste(s string) string {
+	s = strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return ' '
+		}
+		return r
+	}, s)
+	return strings.Join(strings.Fields(s), " ")
 }

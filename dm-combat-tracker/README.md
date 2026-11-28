@@ -184,7 +184,7 @@ In `3.5e` an effect stays on the initiative count it began on, as the 3.5 rules 
 
 ### The command bar
 
-`:` opens a command line for exact or bulk input. Names match loosely: `goblin 2`, `gob2` and `g2` all mean Goblin 2, and `band` means Bandit Captain. If a name could mean more than one creature, the command is refused with the candidates listed. `TARGETS` is a comma-separated list. `↑↓` browse earlier commands and `tab` completes the command name.
+`:` opens a command line for exact or bulk input. Names match loosely: `goblin 2`, `gob2` and `g2` all mean Goblin 2, and `band` means Bandit Captain. If a name could mean more than one creature, the command is refused with the candidates listed. `TARGETS` is a comma-separated list. `↑↓` browse earlier commands and `tab` completes the command name. `:?` (or `:help`) opens the help screen.
 
 | Command | Example | Does |
 |---|---|---|

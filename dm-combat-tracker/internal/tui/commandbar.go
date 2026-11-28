@@ -15,7 +15,7 @@ import (
 // This file holds the ":" command bar and the "?" help screen (milestone 6).
 
 func (m *Model) promptCommand() overlay {
-	p := &inputPrompt{label: ":", help: "? lists commands", history: &m.history}
+	p := &inputPrompt{label: ":", help: "? enter lists commands", history: &m.history}
 	p.histIdx = len(m.history)
 	p.suggest = func(text string) []string {
 		if strings.Contains(text, " ") {
@@ -31,6 +31,10 @@ func (m *Model) promptCommand() overlay {
 	}
 	p.submit = func(m *Model, text string) (overlay, error) {
 		if strings.TrimSpace(text) == "" {
+			return nil, nil
+		}
+		if t := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(text), ":")); t == "?" || strings.EqualFold(t, "help") {
+			m.help, m.helpOff = true, 0
 			return nil, nil
 		}
 		cmd, err := command.Parse(m.sess.Encounter(), text)
@@ -156,6 +160,11 @@ func helpLines() []string {
 // helpBody is the number of help lines that fit between the title and the
 // hint line.
 func (m *Model) helpBody() int { return max(1, m.height-2) }
+
+// clampHelp keeps the help scroll position in range, e.g. after a resize.
+func (m *Model) clampHelp() {
+	m.helpOff = min(max(0, m.helpOff), max(0, len(helpLines())-m.helpBody()))
+}
 
 func (m *Model) updateHelp(k tea.KeyPressMsg) {
 	limit := max(0, len(helpLines())-m.helpBody())

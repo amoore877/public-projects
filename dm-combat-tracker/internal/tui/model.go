@@ -92,10 +92,12 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
 		m.syncSelection()
+		m.clampHelp()
 	case tea.KeyPressMsg:
 		if m.tooSmall() {
-			// Nothing on screen to act on: only quitting works.
-			if k := msg.String(); k == "q" || k == "ctrl+c" {
+			// Nothing on screen to act on: only quitting works, and not
+			// while autosave is failing, since the confirm can't be shown.
+			if k := msg.String(); (k == "q" || k == "ctrl+c") && m.saveErr == nil {
 				return m, tea.Quit
 			}
 			return m, nil
@@ -116,6 +118,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, m.handleKey(msg.String())
 	case tea.PasteMsg:
+		if m.tooSmall() || m.help {
+			return m, nil // the prompt isn't on screen
+		}
 		switch p := m.overlay.(type) {
 		case *inputPrompt:
 			p.paste(msg.Content)
@@ -615,6 +620,9 @@ func (m *Model) hints(enc *combat.Encounter) string {
 	}
 	if enc.Status == combat.Setup {
 		keys = []string{"a add", "S start", "e effect", "d/h dmg/heal", "c/C cond", "x remove", "i init", "N note", "l log", "t temp HP"}
+		if r, ok := enc.Row(m.selected); ok && r.Effect != nil {
+			keys = []string{"a add", "S start", "T targets", "x end early", "e effect", "i init", "N note", "l log"}
+		}
 	}
 	keys = append([]string{}, keys...)
 	for {
