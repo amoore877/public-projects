@@ -70,8 +70,11 @@ type Encounter struct {
 	// durations don't count down a second time. Cleared each new round.
 	Delayed []RowID `json:"delayed,omitempty"`
 	LogPath string  `json:"logPath,omitempty"`
-	NextID  int     `json:"nextId"`
-	NextSeq int     `json:"nextSeq"`
+	// EndedKeepPCs records End's carry-over choice (D57) so a restart that
+	// finds an Ended file can still seed the next fight with the party.
+	EndedKeepPCs bool `json:"endedKeepPcs,omitempty"`
+	NextID       int  `json:"nextId"`
+	NextSeq      int  `json:"nextSeq"`
 
 	clock Clock
 }

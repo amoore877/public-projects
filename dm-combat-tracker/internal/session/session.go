@@ -36,6 +36,10 @@ type Session struct {
 	log *journal.Writer
 
 	undo, redo []step // D40; in memory only, so a restart starts empty (D43)
+
+	// pending is a fight that ended but couldn't be archived (a failed save
+	// or rename). The state file is never written over until it is.
+	pending *combat.Encounter
 }
 
 // Open resumes the encounter in the state file, or starts a new one in Setup.
@@ -64,6 +68,7 @@ func Open(cfg Config) (s *Session, resumed bool, err error) {
 		}
 	}
 	ruleset := cfg.Ruleset
+	carried := false
 	if enc != nil && enc.Status == combat.Ended {
 		if _, err := store.Archive(cfg.StatePath, cfg.Clock()); err != nil {
 			return nil, false, err
@@ -71,15 +76,25 @@ func Open(cfg Config) (s *Session, resumed bool, err error) {
 		if ruleset == "" {
 			ruleset = enc.Ruleset
 		}
-		enc = nil
+		// Keep End's carry-over choice (D57) across the crash.
+		enc = enc.NextEncounter(enc.EndedKeepPCs)
+		carried = len(enc.Combatants) > 0
+		if !carried {
+			enc = nil
+		}
 	}
-	resumed = enc != nil
+	resumed = enc != nil && !carried
 	if enc == nil {
 		enc = combat.New(cfg.Clock)
 	}
 	if ruleset != "" {
 		// Checked above; not saved until the first change, like the rest of Setup.
 		if _, err := enc.SetRuleset(ruleset); err != nil {
+			return nil, false, err
+		}
+	}
+	if carried {
+		if err := store.Save(cfg.StatePath, enc); err != nil {
 			return nil, false, err
 		}
 	}
@@ -148,7 +163,7 @@ func (s *Session) apply(op Op, merge bool) (Outcome, error) {
 		}
 	}
 
-	out.SaveErr = store.Save(s.cfg.StatePath, s.enc)
+	out.SaveErr = s.save()
 	out.Logged, out.LogErr = s.writeLog(evs, logAt)
 	st := step{before: before, events: evs}
 	if !ended {
@@ -161,16 +176,40 @@ func (s *Session) apply(op Op, merge bool) (Outcome, error) {
 
 	if ended {
 		s.closeLog()
-		if out.SaveErr == nil {
+		endedEnc := s.enc
+		saved := out.SaveErr == nil
+		if saved {
 			out.ArchivedTo, out.SaveErr = store.Archive(s.cfg.StatePath, s.cfg.Clock())
 		}
+		if out.SaveErr != nil {
+			// Write the archive straight from memory instead; if that fails
+			// too, hold the fight until a later save can archive it.
+			if dst, err := store.SaveArchive(s.cfg.StatePath, endedEnc, s.cfg.Clock()); err == nil {
+				out.ArchivedTo, out.SaveErr = dst, nil
+			} else if s.pending == nil {
+				s.pending = endedEnc
+			}
+		}
 		// The next fight keeps this one's ruleset, and optionally its PCs (D55–D58).
-		s.enc = s.enc.NextEncounter(keepPCs)
-		if len(s.enc.Combatants) > 0 && out.SaveErr == nil {
+		s.enc = endedEnc.NextEncounter(keepPCs)
+		if out.SaveErr == nil && (len(s.enc.Combatants) > 0 || !saved) {
+			// !saved: the state file still holds the fight before End.
 			out.SaveErr = store.Save(s.cfg.StatePath, s.enc)
 		}
 	}
 	return out, nil
+}
+
+// save writes the current encounter, first archiving a fight that ended
+// without being archived so the state file never loses it.
+func (s *Session) save() error {
+	if s.pending != nil {
+		if _, err := store.SaveArchive(s.cfg.StatePath, s.pending, s.cfg.Clock()); err != nil {
+			return fmt.Errorf("the last fight isn't archived yet, so the state file was left as it is: %w", err)
+		}
+		s.pending = nil
+	}
+	return store.Save(s.cfg.StatePath, s.enc)
 }
 
 // bindLog fixes the encounter's log file the first time it needs one, so a

@@ -61,7 +61,7 @@ Run it in the folder you keep your campaign notes in, so the log lands next to t
 ### Files
 
 - **State file.** Saved after every change, atomically, so a crash or a closed laptop loses nothing. Start `dmct` again and it picks up exactly where it was: round, turn, HP, conditions, effects.
-- **Archive.** Ending combat renames the state file to `dmct-state-YYYYMMDD-HHMMSS.json` and starts a fresh fight, so the final state of every fight is kept.
+- **Archive.** Ending combat renames the state file to `dmct-state-YYYYMMDD-HHMMSS.json` and starts a fresh fight, so the final state of every fight is kept. If that rename or the save before it fails, the ended fight is written straight to the archive name instead; if even that fails, `dmct` won't save over the state file until the fight has been archived. A crash between ending and archiving keeps the choice to carry PCs over.
 - **Log.** Append-only Markdown, never rewritten. Several fights on the same day go into the same file, each under its own `# Combat — …` heading.
 
 If the state file can't be read (it's corrupt, or from a newer version of `dmct`), `dmct` refuses to start and leaves the file untouched. Fix or move it, or use `--state` to start a new fight in another file.

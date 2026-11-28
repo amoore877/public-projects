@@ -7,7 +7,6 @@ import (
 
 	"github.com/amoore877/public-projects/dm-combat-tracker/internal/combat"
 	"github.com/amoore877/public-projects/dm-combat-tracker/internal/journal"
-	"github.com/amoore877/public-projects/dm-combat-tracker/internal/store"
 )
 
 // UndoLimit is how many steps Undo can go back (D40).
@@ -120,7 +119,7 @@ func (s *Session) restore(data []byte) error {
 	if s.log != nil {
 		s.log.Resync(journal.ResumeFor(s.enc))
 	}
-	return store.Save(s.cfg.StatePath, s.enc)
+	return s.save()
 }
 
 // logWith runs write on the log, opening it first if needed. It reports

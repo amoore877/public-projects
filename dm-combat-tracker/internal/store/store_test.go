@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -239,5 +240,106 @@ func TestLoadRuleset(t *testing.T) {
 	}
 	if _, err := Load(path, clock); !errors.Is(err, combat.ErrUnknownRuleset) || !strings.Contains(err.Error(), `unknown ruleset "4e"`) {
 		t.Fatalf("unknown ruleset: %v", err)
+	}
+}
+
+func TestSaveKeepsModeAndWritesThroughSymlink(t *testing.T) {
+	dir := t.TempDir()
+	real := filepath.Join(dir, "real.json")
+	enc := combat.New(clock)
+	if err := Save(real, enc); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(real, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(dir, "link.json")
+	if err := os.Symlink(real, link); err != nil {
+		t.Fatal(err)
+	}
+	enc.Round = 3
+	if err := Save(link, enc); err != nil {
+		t.Fatal(err)
+	}
+	if fi, _ := os.Lstat(link); fi.Mode()&os.ModeSymlink == 0 {
+		t.Error("symlink replaced by a regular file")
+	}
+	if fi, _ := os.Stat(real); fi.Mode().Perm() != 0o600 {
+		t.Errorf("mode %v, want 0600", fi.Mode().Perm())
+	}
+	got, _ := Load(real, clock)
+	if got.Round != 3 {
+		t.Errorf("target not updated: round %d", got.Round)
+	}
+}
+
+func TestLoadRefusesNullEntriesAndRaisesCounters(t *testing.T) {
+	dir := t.TempDir()
+	for _, body := range []string{
+		`{"schemaVersion":1,"status":"setup","combatants":[null]}`,
+		`{"schemaVersion":1,"status":"setup","effects":[null]}`,
+		`{"schemaVersion":1,"status":"setup","timers":[null]}`,
+		`{"schemaVersion":1,"status":"setup","combatants":[{"id":1,"name":"A","conditions":[null]}]}`,
+		`{"schemaVersion":1,"status":"setup","combatants":[{"id":1,"name":"A","resources":[null]}]}`,
+	} {
+		p := filepath.Join(dir, "s.json")
+		os.WriteFile(p, []byte(body), 0o644)
+		if _, err := Load(p, clock); err == nil || !strings.Contains(err.Error(), "empty") {
+			t.Errorf("%s: err %v", body, err)
+		}
+	}
+	p := filepath.Join(dir, "s.json")
+	os.WriteFile(p, []byte(`{"schemaVersion":1,"status":"setup","nextId":0,"nextSeq":0,
+		"combatants":[{"id":4,"name":"A","addedSeq":2,"conditions":[{"id":7,"name":"Prone"}]}],
+		"effects":[{"id":5,"name":"Bless","addedSeq":3,"targets":[]}]}`), 0o644)
+	enc, err := Load(p, clock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if enc.NextID != 7 || enc.NextSeq != 3 {
+		t.Errorf("counters %d/%d, want 7/3", enc.NextID, enc.NextSeq)
+	}
+}
+
+func TestSaveArchive(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "dmct-state.json")
+	enc := combat.New(clock)
+	dst, err := SaveArchive(path, enc, t0)
+	if err != nil || filepath.Base(dst) != "dmct-state-20261114-194205.json" {
+		t.Fatalf("dst %q err %v", dst, err)
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Error("SaveArchive touched the state file")
+	}
+	// The temp file's name is taken by a directory, so the save fails.
+	if err := os.Mkdir(filepath.Join(dir, "dmct-state-20261114-194205-2.json.tmp"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := SaveArchive(path, enc, t0); err == nil {
+		t.Error("want a save error")
+	}
+	// Every name taken.
+	for n := 2; n < 1000; n++ {
+		os.WriteFile(filepath.Join(dir, "dmct-state-20261114-194205-"+strconv.Itoa(n)+".json"), nil, 0o644)
+	}
+	if _, err := SaveArchive(path, enc, t0); err == nil || !strings.Contains(err.Error(), "too many") {
+		t.Errorf("err %v", err)
+	}
+}
+
+func TestLoadCountsHistoryAndTimerIDs(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "s.json")
+	os.WriteFile(p, []byte(`{"schemaVersion":1,"status":"active","round":2,"nextId":1,"nextSeq":1,
+		"timers":[{"id":3,"name":"Reinforcements","remaining":2}],
+		"history":[{"expiredConditions":[{"ownerId":1,"condition":{"id":9,"name":"Prone"}}],
+		  "expiredEffects":[{"id":11,"name":"Bless","addedSeq":6,"targets":[]}],
+		  "expiredTimers":[{"timer":{"id":12,"name":"Bell","remaining":0}}]}]}`), 0o644)
+	enc, err := Load(p, clock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if enc.NextID != 12 || enc.NextSeq != 6 {
+		t.Errorf("counters %d/%d, want 12/6", enc.NextID, enc.NextSeq)
 	}
 }

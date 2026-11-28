@@ -39,6 +39,9 @@ type Writer struct {
 	header   bool
 	round    int
 	trailing int // newlines at the end of the file (0, 1 or 2+), for spacing
+	// fileRound is the round of the last heading in the file, which can be
+	// ahead of round after Resync.
+	fileRound int
 }
 
 // Open opens (creating if needed) the log at path for appending.
@@ -50,7 +53,7 @@ func Open(path string, at Resume) (*Writer, error) {
 	w := &Writer{f: f, trailing: 2}
 	if st, err := f.Stat(); err == nil && st.Size() > 0 {
 		// We don't read the file back, so assume it ends in a single newline.
-		w.header, w.round, w.trailing = at.Header, at.Round, 1
+		w.header, w.round, w.trailing, w.fileRound = at.Header, at.Round, 1, at.Round
 	}
 	return w, nil
 }
@@ -85,6 +88,11 @@ func (w *Writer) Entry(m combat.EventMeta, text string) error {
 // heading is written again if the restored round is before it.
 func (w *Writer) Resync(at Resume) {
 	w.header, w.round = at.Header, at.Round
+	if at.Round != w.fileRound {
+		// The file's last heading is for another round (an undone round
+		// start), so the next entry writes its round's heading again.
+		w.round = 0
+	}
 }
 
 func (w *Writer) renderer() *renderer {
@@ -102,6 +110,9 @@ func (w *Writer) flush(r *renderer, evs []combat.Event) error {
 		return fmt.Errorf("write log: %w", err)
 	}
 	w.header, w.round, w.trailing = r.header, r.round, r.trailing
+	if r.round > 0 {
+		w.fileRound = r.round
+	}
 	return nil
 }
 

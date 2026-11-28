@@ -51,8 +51,65 @@ func Load(path string, clock combat.Clock) (*combat.Encounter, error) {
 	default:
 		return nil, fmt.Errorf("state %s: unknown status %q", path, enc.Status)
 	}
+	if err := check(&enc); err != nil {
+		return nil, fmt.Errorf("state %s: %w", path, err)
+	}
 	enc.SetClock(clock)
 	return &enc, nil
+}
+
+// check refuses missing entries, which would crash the TUI, and raises the
+// ID and sequence counters past every ID in the file so new rows never reuse
+// one (a hand-edited or damaged file).
+func check(enc *combat.Encounter) error {
+	maxID, maxSeq := 0, 0
+	seen := func(id combat.RowID) { maxID = max(maxID, int(id)) }
+	for _, c := range enc.Combatants {
+		if c == nil {
+			return errors.New("empty combatant entry")
+		}
+		seen(c.ID)
+		maxSeq = max(maxSeq, c.AddedSeq)
+		for _, cond := range c.Conditions {
+			if cond == nil {
+				return fmt.Errorf("%s: empty condition entry", c.Name)
+			}
+			seen(cond.ID)
+		}
+		for _, r := range c.Resources {
+			if r == nil {
+				return fmt.Errorf("%s: empty resource entry", c.Name)
+			}
+		}
+	}
+	for _, fx := range enc.Effects {
+		if fx == nil {
+			return errors.New("empty effect entry")
+		}
+		seen(fx.ID)
+		maxSeq = max(maxSeq, fx.AddedSeq)
+	}
+	for _, t := range enc.Timers {
+		if t == nil {
+			return errors.New("empty timer entry")
+		}
+		seen(t.ID)
+	}
+	for _, h := range enc.History {
+		for _, x := range h.ExpiredConditions {
+			seen(x.Condition.ID)
+		}
+		for _, x := range h.ExpiredEffects {
+			seen(x.ID)
+			maxSeq = max(maxSeq, x.AddedSeq)
+		}
+		for _, x := range h.ExpiredTimers {
+			seen(x.Timer.ID)
+		}
+	}
+	enc.NextID = max(enc.NextID, maxID)
+	enc.NextSeq = max(enc.NextSeq, maxSeq)
+	return nil
 }
 
 // Save writes the encounter to path atomically: it writes <path>.tmp, fsyncs
@@ -65,11 +122,20 @@ func Save(path string, enc *combat.Encounter) error {
 	}
 	data = append(data, '\n')
 
+	// Write through a symlink to its target, and keep the file's mode.
+	if real, err := filepath.EvalSymlinks(path); err == nil {
+		path = real
+	}
+	mode := os.FileMode(0o644)
+	if st, err := os.Stat(path); err == nil {
+		mode = st.Mode().Perm()
+	}
 	tmp := path + ".tmp"
-	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o644)
+	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, mode)
 	if err != nil {
 		return fmt.Errorf("save state: %w", err)
 	}
+	_ = f.Chmod(mode) // best effort: OpenFile's mode is masked by umask
 	ok := false
 	defer func() {
 		if !ok {
@@ -108,6 +174,33 @@ func syncDir(dir string) {
 // same directory (D13) and returns the new path. If that name is taken (two
 // fights ended in the same second), a -2, -3, … suffix is added.
 func Archive(path string, at time.Time) (string, error) {
+	dst, err := archiveName(path, at)
+	if err != nil {
+		return "", err
+	}
+	if err := rename(path, dst); err != nil {
+		return "", fmt.Errorf("archive state: %w", err)
+	}
+	syncDir(filepath.Dir(path))
+	return dst, nil
+}
+
+// SaveArchive writes enc straight to a new archive file named as Archive
+// would, without touching path. It is the fallback when the state file
+// couldn't be saved or renamed at End.
+func SaveArchive(path string, enc *combat.Encounter, at time.Time) (string, error) {
+	dst, err := archiveName(path, at)
+	if err != nil {
+		return "", err
+	}
+	if err := Save(dst, enc); err != nil {
+		return "", fmt.Errorf("archive state: %w", err)
+	}
+	return dst, nil
+}
+
+// archiveName picks the first free dmct-state-<stamp>[-N].json next to path.
+func archiveName(path string, at time.Time) (string, error) {
 	dir := filepath.Dir(path)
 	stem := "dmct-state-" + at.Format("20060102-150405")
 	for n := 1; n < 1000; n++ {
@@ -121,10 +214,6 @@ func Archive(path string, at time.Time) (string, error) {
 		} else if !errors.Is(err, os.ErrNotExist) {
 			return "", fmt.Errorf("archive state: %w", err)
 		}
-		if err := rename(path, dst); err != nil {
-			return "", fmt.Errorf("archive state: %w", err)
-		}
-		syncDir(dir)
 		return dst, nil
 	}
 	return "", fmt.Errorf("archive state: too many archives named %s*", stem)

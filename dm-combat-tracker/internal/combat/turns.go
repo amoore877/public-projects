@@ -75,6 +75,7 @@ func (e *Encounter) EndWith(keepPCs bool) ([]Event, error) {
 	}
 	m := e.meta()
 	e.Status = Ended
+	e.EndedKeepPCs = keepPCs
 	return []Event{CombatEnded{EventMeta: m, Rounds: e.Round, KeepPCs: keepPCs}}, nil
 }
 
