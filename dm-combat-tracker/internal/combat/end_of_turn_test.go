@@ -70,7 +70,7 @@ func TestEndOfTurnConditionsEffectsDelayAndRewind(t *testing.T) {
 	}
 
 	// Advance past Mira again -> Goblin's turn -> Goblin finishes turn: Dodging expires at end of Goblin's turn.
-	must(t)(e.Next()) // Goblin's turn
+	must(t)(e.Next())       // Goblin's turn
 	evs = must(t)(e.Next()) // Round 2, Mira's turn
 	wantKinds(t, evs, "ConditionExpired", "RoundStarted", "TurnStarted")
 	if ce := evs[0].(ConditionExpired); ce.Condition != "Dodging" || ce.Meta().TurnHolder != "Goblin" {

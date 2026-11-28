@@ -679,7 +679,7 @@ func TestEndOfTurnUI(t *testing.T) {
 	press(m, "enter")
 	typeText(m, "1e")
 	press(m, "enter")
-	press(m, "n") // count on Goblin's turn
+	press(m, "n")     // count on Goblin's turn
 	press(m, "enter") // blank note
 	if !strings.Contains(screen(m), "Stunned (1e)") {
 		t.Fatalf("expected Stunned (1e):\n%s", screen(m))
