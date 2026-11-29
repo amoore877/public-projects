@@ -7,6 +7,8 @@ The same seed and options always give the same map.
 ```bash
 go run ./cmd/dungen --seed 1977 --width 80 --height 36 --rooms 12
 go run ./cmd/dungen --seed 1977 --format svg -o crypt.svg
+go run ./cmd/dungen --seed 1977 --format json -o crypt.json   # save, add notes, then:
+go run ./cmd/dungen render --format svg -o crypt.svg crypt.json
 ```
 
 ```
@@ -30,12 +32,28 @@ Key
 4. 90×50 ft · N → 1, 3: ________________
 ```
 
-(Shortened. Rooms are walled with `-` and `|`, floors are `.`, corridors `#`,
-doors `+`.)
+(Shortened, and from before the entrance was added. Rooms are walled with `-`
+and `|`, floors are `.`, corridors `#`, doors `+`, and `E` is where the way in
+meets the edge of the map.)
 
 The key gives each room's size and, door by door (clockwise from the top
-left), the rooms that door's corridors lead to. Corridors can join, so one
-door can lead to several rooms.
+left), the rooms that door's corridors lead to, or `outside`. Corridors can
+join, so one door can lead to several rooms. The entrance is marked, and
+`--depth` adds how many rooms in each room is.
+
+## Entrance
+
+By default the entrance is the room nearest the bottom edge, with a corridor
+straight down to the edge (`E`). `--entrance room:N` makes room N the entrance
+instead, with no way out drawn.
+
+## Saving and notes
+
+`--format json` saves the map. Fill in each room's `"note"` and
+`dungen render map.json` prints the key with your notes in place of the
+blanks, as text or SVG. `render` takes `--format`, `--scale` (default: the
+file's), `--depth` and `-o`. The file also records the options and the command
+that made the map; doors and depths in it are worked out again on load.
 
 ## Flags
 
@@ -46,8 +64,10 @@ door can lead to several rooms.
 | `--rooms N` | 8 | exactly this many rooms (1–99), or an error if they can't fit |
 | `--loops N` | rooms/4 | extra corridors so there's more than one way round; `-1` for none |
 | `--min`, `--max` | 3, 10 | smallest and largest room side in squares |
+| `--entrance` | `edge` | `edge` or `room:N` |
 | `--scale N` | 5 | feet per square in the key; `0` gives sizes in squares |
-| `--format` | `text` | `text` or `svg` |
+| `--depth` | off | show each room's depth from the entrance in the key |
+| `--format` | `text` | `text`, `svg` or `json` |
 | `-o FILE` | stdout | write to a file |
 
 ## How it works
@@ -65,7 +85,7 @@ door can lead to several rooms.
 - **Numbers.** Rooms are numbered in reading order, top to bottom, then left to
   right.
 
-Planned features (entrance and depth, room sizing, winding halls, secret
+Planned features (room sizing, winding halls, secret
 loop-backs, shapes and symmetry, an editor) are in [docs/DESIGN.md](docs/DESIGN.md).
 
 ## Development

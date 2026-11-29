@@ -28,8 +28,8 @@ dungen · seed 42 · 60×30 · 8 rooms · 1 square = 5 ft
  -------                                        |...|
                                                 |...|
                                                 |...|
-                                                -----
-
+                                                --+--
+                                                  E
 
 Key
 1. 20×45 ft · E → 5, 8: ________________
@@ -38,7 +38,7 @@ Key
 4. 20×35 ft · E → 2, 6 · W → 5: ________________
 5. 40×40 ft · E → 4 · W → 1, 8: ________________
 6. 50×15 ft · N → 2, 4 · E → 3, 7: ________________
-7. 15×45 ft · N → 3, 6: ________________
+7. 15×45 ft · entrance · N → 3, 6 · S → outside: ________________
 8. 25×20 ft · N → 1, 5: ________________
 
-dungen --seed 42 --width 60 --height 30 --rooms 8 --loops 2 --min 3 --max 10 --scale 5
+dungen --seed 42 --width 60 --height 30 --rooms 8 --loops 2 --min 3 --max 10 --entrance edge --scale 5

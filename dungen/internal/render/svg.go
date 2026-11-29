@@ -21,8 +21,8 @@ const (
 )
 
 // SVG draws the map as an SVG image, with the header and key under it.
-func SVG(d *dungeon.Dungeon, scale int) string {
-	key := Key(d, scale)
+func SVG(d *dungeon.Dungeon, st Style) string {
+	key := Key(d, st)
 	w, mapH := d.W*cell, d.H*cell
 	h := mapH + keyLine*(len(key)+3) + cell/2
 	var b strings.Builder
@@ -68,13 +68,21 @@ func SVG(d *dungeon.Dungeon, scale int) string {
 		cx, cy := r.Center()
 		fmt.Fprintf(&b, `<text x="%d" y="%d">%d</text>`+"\n", cx*cell+cell/2, cy*cell+cell/2, r.Num)
 	}
+	// The way in: an E where the entrance corridor meets the edge.
+	for y := range d.H {
+		for x := range d.W {
+			if d.At(x, y) == dungeon.Corridor && d.OnEdge(x, y) {
+				fmt.Fprintf(&b, `<text x="%d" y="%d" fill="#b22222">E</text>`+"\n", x*cell+cell/2, y*cell+cell/2)
+			}
+		}
+	}
 	b.WriteString("</g>\n")
 
 	b.WriteString(`<g fill="#222222" font-size="13">` + "\n")
 	y := mapH + keyLine + 2
 	title := Header(d)
-	if scale > 0 {
-		title += fmt.Sprintf(" · 1 square = %d ft", scale)
+	if st.Scale > 0 {
+		title += fmt.Sprintf(" · 1 square = %d ft", st.Scale)
 	}
 	fmt.Fprintf(&b, `<text x="8" y="%d" font-weight="bold">%s</text>`+"\n", y, html.EscapeString(title))
 	for _, line := range key {
@@ -82,7 +90,7 @@ func SVG(d *dungeon.Dungeon, scale int) string {
 		fmt.Fprintf(&b, `<text x="8" y="%d">%s</text>`+"\n", y, html.EscapeString(line))
 	}
 	b.WriteString("</g>\n")
-	fmt.Fprintf(&b, `<text x="8" y="%d" fill="#777777" font-size="10" font-family="Menlo, monospace">%s</text>`+"\n", y+keyLine+4, html.EscapeString(Command(d, scale)))
+	fmt.Fprintf(&b, `<text x="8" y="%d" fill="#777777" font-size="10" font-family="Menlo, monospace">%s</text>`+"\n", y+keyLine+4, html.EscapeString(d.Command(st.Scale)))
 	b.WriteString("</svg>\n")
 	return b.String()
 }

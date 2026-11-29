@@ -53,7 +53,8 @@ func TestErrors(t *testing.T) {
 		want string
 	}{
 		{[]string{"--seed", "abc"}, 2, "must be a whole number"},
-		{[]string{"--format", "png"}, 2, "use text or svg"},
+		{[]string{"--format", "png"}, 2, "use text, svg or json"},
+		{[]string{"--entrance", "roof"}, 1, "use edge or room:N"},
 		{[]string{"--scale", "-1"}, 2, "can't be negative"},
 		{[]string{"extra"}, 2, "unexpected argument"},
 		{[]string{"--nope"}, 2, "flag provided but not defined"},
@@ -93,5 +94,55 @@ func TestPrintedCommandReproducesMap(t *testing.T) {
 		if again != out {
 			t.Errorf("%v: printed command %q gives a different map", args, last)
 		}
+	}
+}
+
+// A map saved as JSON renders the same as the map it came from, with notes
+// added by hand, a different scale, and depth.
+func TestJSONAndRender(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "map.json")
+	if code, _, errOut := call("--seed", "42", "--format", "json", "-o", path); code != 0 {
+		t.Fatalf("json: %d %s", code, errOut)
+	}
+	_, want, _ := call("--seed", "42")
+	code, got, errOut := call("render", path)
+	if code != 0 || got != want {
+		t.Fatalf("render differs (code %d, %s):\n%s\nwant\n%s", code, errOut, got, want)
+	}
+	data, _ := os.ReadFile(path)
+	os.WriteFile(path, []byte(strings.Replace(string(data), `"note": ""`, `"note": "Collapsed chapel"`, 1)), 0o644)
+	_, got, _ = call("render", "--scale", "10", "--depth", path)
+	if !strings.Contains(got, "1. 40×90 ft") || !strings.Contains(got, ": Collapsed chapel") || !strings.Contains(got, "depth ") {
+		t.Errorf("render with flags:\n%s", got)
+	}
+	if _, svg, _ := call("render", "--format", "svg", path); !strings.HasPrefix(svg, "<svg") {
+		t.Error("render svg")
+	}
+	for _, tc := range []struct {
+		args []string
+		code int
+		want string
+	}{
+		{[]string{"render"}, 2, "give one map file"},
+		{[]string{"render", "--format", "gif", path}, 2, "use text, svg or json"},
+		{[]string{"render", "--nope"}, 2, "not defined"},
+		{[]string{"render", filepath.Join(dir, "missing.json")}, 1, "no such file"},
+		{[]string{"render", "main_test.go"}, 1, "not a dungen map"},
+	} {
+		code, _, errOut := call(tc.args...)
+		if code != tc.code || !strings.Contains(errOut, tc.want) {
+			t.Errorf("%v: %d %q", tc.args, code, errOut)
+		}
+	}
+	if code, _, errOut := call("render", "-h"); code != 0 || !strings.Contains(errOut, "usage: dungen render") {
+		t.Errorf("render -h: %d %q", code, errOut)
+	}
+}
+
+func TestEntranceRoomFlag(t *testing.T) {
+	_, out, _ := call("--seed", "42", "--entrance", "room:4", "--depth")
+	if !strings.Contains(out, "4. ") || !strings.Contains(out, "· entrance ·") || strings.Contains(out, "outside") {
+		t.Errorf("%s", out)
 	}
 }

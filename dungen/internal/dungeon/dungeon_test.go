@@ -36,6 +36,7 @@ func TestInvariants(t *testing.T) {
 		{Width: 120, Height: 50, Rooms: 25, Loops: 5},
 		{Width: 40, Height: 40, Rooms: 12, MinRoom: 2, MaxRoom: 4, Loops: -1},
 		{Width: 12, Height: 12, Rooms: 1},
+		{Rooms: 6, Entrance: "room:3"},
 	}
 	for _, base := range sizes {
 		for seed := range uint64(150) {
@@ -92,6 +93,33 @@ func checkInvariants(t *testing.T, d *Dungeon, o Options) {
 			}
 		}
 	}
+	// The entrance: with "edge", the lowest room, a door out to the bottom
+	// edge, and depth 0; every room has a depth.
+	e := d.Rooms[d.Entrance]
+	if e.Depth != 0 {
+		t.Fatalf("seed %d: entrance depth %d", d.Seed, e.Depth)
+	}
+	if o.Entrance == "edge" {
+		outs := 0
+		for _, r := range d.Rooms {
+			if r.Y+r.H > e.Y+e.H {
+				t.Fatalf("seed %d: room %d is lower than the entrance %d", d.Seed, r.Num, e.Num)
+			}
+			for _, x := range r.Doors {
+				if x.Outside {
+					outs++
+				}
+			}
+		}
+		if outs < 1 {
+			t.Fatalf("seed %d: no door leads outside", d.Seed)
+		}
+	}
+	for _, r := range d.Rooms {
+		if r.Depth < 0 || (r.Num != e.Num && r.Depth == 0) {
+			t.Fatalf("seed %d: room %d depth %d", d.Seed, r.Num, r.Depth)
+		}
+	}
 	// Everything open is reachable from room 1.
 	seen := make([]bool, len(d.Cells))
 	x0, y0 := d.Rooms[0].Center()
@@ -128,6 +156,8 @@ func TestOptionErrors(t *testing.T) {
 		"min room 1":          {MinRoom: 1},
 		"max room 3 is below": {MinRoom: 5, MaxRoom: 3},
 		"loops -2":            {Loops: -2},
+		"use edge or room:N":  {Entrance: "door"},
+		"room must be 1 to 8": {Entrance: "room:9"},
 	} {
 		if _, err := Generate(o); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%+v: %v, want %q", o, err, want)

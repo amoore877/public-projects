@@ -41,8 +41,8 @@ func golden(t *testing.T, name, got string) {
 }
 
 func TestTextGolden(t *testing.T) {
-	golden(t, "seed42.txt", Text(gen(t, dungeon.Options{Seed: 42}), 5))
-	golden(t, "seed7-squares.txt", Text(gen(t, dungeon.Options{Seed: 7, Width: 40, Height: 20, Rooms: 5}), 0))
+	golden(t, "seed42.txt", Text(gen(t, dungeon.Options{Seed: 42}), Style{Scale: 5}))
+	golden(t, "seed7-squares.txt", Text(gen(t, dungeon.Options{Seed: 7, Width: 40, Height: 20, Rooms: 5}), Style{Depth: true}))
 }
 
 // The map's squares match the dungeon, and every room's number is on its floor.
@@ -58,7 +58,10 @@ func TestGridMatchesDungeon(t *testing.T) {
 			t.Errorf("room %d's number missing from %q", r.Num, rows[cy])
 		}
 	}
-	for _, x := range d.Rooms[0].Doors {
+	for _, x := range d.Rooms[d.Entrance].Doors {
+		if x.Outside && !strings.Contains(rows[d.H-1], "E") {
+			t.Error("no E where the entrance corridor meets the edge")
+		}
 		if rows[x.Y][x.X] != '+' {
 			t.Errorf("door at %d,%d drawn as %q", x.X, x.Y, rows[x.Y][x.X])
 		}
@@ -73,16 +76,19 @@ func itoa(n int) string {
 }
 
 func TestKeyWording(t *testing.T) {
-	d := &dungeon.Dungeon{Rooms: []dungeon.Room{
-		{Rect: dungeon.Rect{W: 3, H: 4}, Num: 1},
-		{Rect: dungeon.Rect{W: 5, H: 2}, Num: 2, Doors: []dungeon.Exit{{Side: "N"}, {Side: "W", To: []int{1, 3}}}},
+	d := &dungeon.Dungeon{Entrance: 1, Rooms: []dungeon.Room{
+		{Rect: dungeon.Rect{W: 3, H: 4}, Num: 1, Depth: -1, Note: "Shrine of the toad"},
+		{Rect: dungeon.Rect{W: 5, H: 2}, Num: 2, Doors: []dungeon.Exit{{Side: "N"}, {Side: "W", To: []int{1, 3}}, {Side: "S", Outside: true}}},
+		{Rect: dungeon.Rect{W: 2, H: 2}, Num: 3, Depth: 1},
 	}}
-	got := strings.Join(Key(d, 0), "\n")
-	want := "1. 3×4 squares · no exits: ________________\n2. 5×2 squares · N → dead end · W → 1, 3: ________________"
+	got := strings.Join(Key(d, Style{Depth: true}), "\n")
+	want := "1. 3×4 squares · unreachable · no exits: Shrine of the toad\n" +
+		"2. 5×2 squares · entrance · N → dead end · W → 1, 3 · S → outside: ________________\n" +
+		"3. 2×2 squares · depth 1 · no exits: ________________"
 	if got != want {
 		t.Errorf("got\n%s\nwant\n%s", got, want)
 	}
-	if got := Key(d, 10)[0]; !strings.HasPrefix(got, "1. 30×40 ft") {
+	if got := Key(d, Style{Scale: 10})[0]; !strings.HasPrefix(got, "1. 30×40 ft · no exits") {
 		t.Errorf("scaled: %s", got)
 	}
 }
@@ -90,7 +96,7 @@ func TestKeyWording(t *testing.T) {
 // The SVG is well-formed XML with a number and a key line for every room.
 func TestSVG(t *testing.T) {
 	d := gen(t, dungeon.Options{Seed: 42})
-	out := SVG(d, 5)
+	out := SVG(d, Style{Scale: 5})
 	dec := xml.NewDecoder(strings.NewReader(out))
 	texts := 0
 	for {
@@ -105,10 +111,10 @@ func TestSVG(t *testing.T) {
 			texts++
 		}
 	}
-	if want := 2*len(d.Rooms) + 2; texts != want {
-		t.Errorf("%d text elements, want %d (numbers, header, key, command)", texts, want)
+	if want := 2*len(d.Rooms) + 3; texts != want {
+		t.Errorf("%d text elements, want %d (numbers, E, header, key, command)", texts, want)
 	}
-	if !strings.Contains(out, "1 square = 5 ft") || strings.Contains(SVG(d, 0), "square =") {
+	if !strings.Contains(out, "1 square = 5 ft") || strings.Contains(SVG(d, Style{}), "square =") {
 		t.Error("scale note")
 	}
 	golden(t, "seed42.svg", out)

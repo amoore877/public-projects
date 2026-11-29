@@ -18,11 +18,13 @@ Every new option works the same way. It has a default that gives today's
 maps, it's printed in the reproduce command (G1), and a number from 0 to 1
 sets how strongly it applies wherever "how much" makes sense.
 
-### Entrance and depth (foundation)
+### Entrance and depth (foundation), built as milestone 2
 
-- **G5. An entrance.** `--entrance` takes `edge` (the default: the room nearest the bottom edge, ties to the one nearest the middle, with a corridor straight down to the edge; settled as the simplest to build) or `room:N`. It's marked `E` on the map and listed first in the key.
+- **G5. An entrance.** `--entrance` takes `edge` (the default: the room nearest the bottom edge, ties to the one nearest the middle, with a door in the middle of its bottom wall and a corridor straight down to the edge; settled as the simplest to build) or `room:N` (no corridor out). The corridor's end on the edge is drawn `E`. The key marks the room "entrance" and its door "→ outside", and numbering stays in reading order.
 - **G6. Depth.** Each room's depth is the fewest rooms to cross to reach it from the entrance. Shortcuts and "large rooms deep inside" are worked out from depth. The key shows it only with `--depth`.
 - **G7. A JSON format.** `--format json` writes the dungeon with its options, rooms, doors, and empty key notes, and `dungen render map.json --format svg` draws it. The editor needs this too.
+  - **As built.** The map is stored as rows of characters (`' '` rock, `.` floor, `#` corridor, `+` door, `W` wall) with each room's rectangle and note. Load trusts those and works out doors and depths again, so a map renders the same even if the generator changes later.
+  - Unknown fields are refused, and every refusal says what's wrong ("room 3 has '#' on its floor at 12,7").
 
 ### Room sizing
 
@@ -89,7 +91,7 @@ The editor comes in two forms over one shared core (G20): a local web page first
 | Milestone | Covers | Notes |
 |---|---|---|
 | 1. ✅ Generator | G1–G4 | Text and SVG, key, reproduce command. |
-| 2. Entrance, depth, JSON | G5–G7 | Everything after needs depth or the file format. |
+| 2. ✅ Entrance, depth, JSON | G5–G7 | Everything after needs depth or the file format. |
 | 3. Room sizing | G8–G10 | Pure placement changes; golden files for each preset. |
 | 4. Hallway style | G11–G12 | Cost tuning; tests assert bend counts for `--winding 0` and growth with higher values. |
 | 5. Connectedness | G13–G14 | Typed passages, secret and service doors in text, SVG, and key. |

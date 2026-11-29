@@ -1,5 +1,6 @@
-// Command dungen prints a seeded dungeon map as text or SVG, with a key of
-// numbered rooms for the DM to fill in.
+// Command dungen prints a seeded dungeon map as text, SVG or JSON, with a key
+// of numbered rooms for the DM to fill in. "dungen render FILE" draws a map
+// saved as JSON.
 package main
 
 import (
@@ -20,8 +21,44 @@ func main() { os.Exit(run(os.Args[1:], os.Stdout, os.Stderr)) }
 var randomSeed = rand.Uint64
 
 func run(args []string, stdout, stderr io.Writer) int {
-	fs := flag.NewFlagSet("dungen", flag.ContinueOnError)
+	if len(args) > 0 && args[0] == "render" {
+		return runRender(args[1:], stdout, stderr)
+	}
+	return runGenerate(args, stdout, stderr)
+}
+
+// output holds the flags shared by generating and rendering.
+type output struct {
+	format  *string
+	depth   *bool
+	outPath *string
+}
+
+func outputFlags(fs *flag.FlagSet) output {
+	return output{
+		format:  fs.String("format", "text", "text, svg or json"),
+		depth:   fs.Bool("depth", false, "show each room's depth from the entrance in the key"),
+		outPath: fs.String("o", "", "write to this file instead of standard output"),
+	}
+}
+
+func parse(fs *flag.FlagSet, args []string, usage string, stderr io.Writer) (ok bool, code int) {
 	fs.SetOutput(stderr)
+	fs.Usage = func() {
+		fmt.Fprintln(stderr, "usage: "+usage)
+		fs.PrintDefaults()
+	}
+	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return false, 0
+		}
+		return false, 2
+	}
+	return true, 0
+}
+
+func runGenerate(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("dungen", flag.ContinueOnError)
 	var o dungeon.Options
 	seed := fs.String("seed", "", "seed; the same seed and options give the same map (default random)")
 	fs.IntVar(&o.Width, "width", 60, "map width in squares")
@@ -30,18 +67,11 @@ func run(args []string, stdout, stderr io.Writer) int {
 	fs.IntVar(&o.Loops, "loops", 0, "extra corridors that make loops (default rooms/4, -1 for none)")
 	fs.IntVar(&o.MinRoom, "min", 3, "smallest room side in squares")
 	fs.IntVar(&o.MaxRoom, "max", 10, "largest room side in squares")
-	format := fs.String("format", "text", "text or svg")
+	fs.StringVar(&o.Entrance, "entrance", "edge", "edge (the room nearest the bottom edge) or room:N")
 	scale := fs.Int("scale", 5, "feet per square in the key (0 for squares)")
-	outPath := fs.String("o", "", "write to this file instead of standard output")
-	fs.Usage = func() {
-		fmt.Fprintln(stderr, "usage: dungen [flags]")
-		fs.PrintDefaults()
-	}
-	if err := fs.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return 0
-		}
-		return 2
+	out := outputFlags(fs)
+	if ok, code := parse(fs, args, "dungen [flags]\n       dungen render [flags] FILE.json", stderr); !ok {
+		return code
 	}
 	if fs.NArg() > 0 {
 		fmt.Fprintf(stderr, "dungen: unexpected argument %q\n", fs.Arg(0))
@@ -57,14 +87,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "dungen: scale can't be negative")
 		return 2
 	}
-	var draw func(*dungeon.Dungeon, int) string
-	switch *format {
-	case "text":
-		draw = render.Text
-	case "svg":
-		draw = render.SVG
-	default:
-		fmt.Fprintf(stderr, "dungen: format %q: use text or svg\n", *format)
+	if !validFormat(*out.format, stderr) {
 		return 2
 	}
 	d, err := dungeon.Generate(o)
@@ -72,15 +95,70 @@ func run(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "dungen:", err)
 		return 1
 	}
-	out := draw(d, *scale)
-	if *outPath == "" {
-		fmt.Fprint(stdout, out)
-		return 0
+	return write(d, render.Style{Scale: *scale, Depth: *out.depth}, out, stdout, stderr)
+}
+
+func runRender(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("dungen render", flag.ContinueOnError)
+	scale := fs.Int("scale", -1, "feet per square in the key (default the file's)")
+	out := outputFlags(fs)
+	if ok, code := parse(fs, args, "dungen render [flags] FILE.json", stderr); !ok {
+		return code
 	}
-	if err := os.WriteFile(*outPath, []byte(out), 0o644); err != nil {
+	if fs.NArg() != 1 {
+		fmt.Fprintln(stderr, "dungen render: give one map file")
+		return 2
+	}
+	if !validFormat(*out.format, stderr) {
+		return 2
+	}
+	data, err := os.ReadFile(fs.Arg(0))
+	if err != nil {
 		fmt.Fprintln(stderr, "dungen:", err)
 		return 1
 	}
-	fmt.Fprintf(stderr, "%s → %s\n", render.Header(d), *outPath)
+	d, fileScale, err := dungeon.Load(data)
+	if err != nil {
+		fmt.Fprintf(stderr, "dungen: %s: %v\n", fs.Arg(0), err)
+		return 1
+	}
+	if *scale < 0 {
+		*scale = fileScale
+	}
+	return write(d, render.Style{Scale: *scale, Depth: *out.depth}, out, stdout, stderr)
+}
+
+func validFormat(f string, stderr io.Writer) bool {
+	switch f {
+	case "text", "svg", "json":
+		return true
+	}
+	fmt.Fprintf(stderr, "dungen: format %q: use text, svg or json\n", f)
+	return false
+}
+
+func write(d *dungeon.Dungeon, st render.Style, out output, stdout, stderr io.Writer) int {
+	var data []byte
+	switch *out.format {
+	case "text":
+		data = []byte(render.Text(d, st))
+	case "svg":
+		data = []byte(render.SVG(d, st))
+	default:
+		var err error
+		if data, err = dungeon.Marshal(d, st.Scale); err != nil {
+			fmt.Fprintln(stderr, "dungen:", err)
+			return 1
+		}
+	}
+	if *out.outPath == "" {
+		stdout.Write(data)
+		return 0
+	}
+	if err := os.WriteFile(*out.outPath, data, 0o644); err != nil {
+		fmt.Fprintln(stderr, "dungen:", err)
+		return 1
+	}
+	fmt.Fprintf(stderr, "%s → %s\n", render.Header(d), *out.outPath)
 	return 0
 }

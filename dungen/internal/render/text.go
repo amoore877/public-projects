@@ -10,17 +10,16 @@ import (
 	"github.com/amoore877/public-projects/dungen/internal/dungeon"
 )
 
-// Header is the line naming the map, so it can be made again.
+// Header is the line naming the map.
 func Header(d *dungeon.Dungeon) string {
 	return fmt.Sprintf("dungen · seed %d · %d×%d · %d rooms", d.Seed, d.W, d.H, len(d.Rooms))
 }
 
-// Command is the dungen command line that makes this map again, scale
-// included, so the inputs travel with the output.
-func Command(d *dungeon.Dungeon, scale int) string {
-	o := d.Opts
-	return fmt.Sprintf("dungen --seed %d --width %d --height %d --rooms %d --loops %d --min %d --max %d --scale %d",
-		d.Seed, o.Width, o.Height, o.Rooms, o.Loops, o.MinRoom, o.MaxRoom, scale)
+// Style is how a map is drawn: Scale is feet per square in the key (0 for
+// squares), and Depth adds each room's depth from the entrance to the key.
+type Style struct {
+	Scale int
+	Depth bool
 }
 
 // Grid draws the map in ASCII: rooms walled with - and |, floor ., corridors
@@ -51,6 +50,9 @@ func glyph(d *dungeon.Dungeon, x, y int) byte {
 	case dungeon.Floor:
 		return '.'
 	case dungeon.Corridor:
+		if d.OnEdge(x, y) {
+			return 'E' // the way in
+		}
 		return '#'
 	case dungeon.Door:
 		return '+'
@@ -63,49 +65,64 @@ func glyph(d *dungeon.Dungeon, x, y int) byte {
 	return ' '
 }
 
-// Key lists each room with its size and where its corridors lead, and a
-// blank for the DM's description. scale is feet per square; 0 gives squares.
-func Key(d *dungeon.Dungeon, scale int) []string {
+// Key lists each room with its size, where each door's corridors lead, and
+// the DM's note or a blank to fill in. The entrance is marked.
+func Key(d *dungeon.Dungeon, st Style) []string {
 	unit := func(n int) string {
-		if scale > 0 {
-			return strconv.Itoa(n * scale)
+		if st.Scale > 0 {
+			return strconv.Itoa(n * st.Scale)
 		}
 		return strconv.Itoa(n)
 	}
 	suffix := " squares"
-	if scale > 0 {
+	if st.Scale > 0 {
 		suffix = " ft"
 	}
 	width := len(strconv.Itoa(len(d.Rooms)))
 	out := make([]string, 0, len(d.Rooms))
-	for _, r := range d.Rooms {
-		exits := "no exits"
-		if len(r.Doors) > 0 {
-			parts := make([]string, len(r.Doors))
-			for i, x := range r.Doors {
-				to := "dead end"
-				if len(x.To) > 0 {
-					nums := make([]string, len(x.To))
-					for j, n := range x.To {
-						nums[j] = strconv.Itoa(n)
-					}
-					to = strings.Join(nums, ", ")
-				}
-				parts[i] = x.Side + " → " + to
-			}
-			exits = strings.Join(parts, " · ")
+	for i, r := range d.Rooms {
+		parts := []string{unit(r.W) + "×" + unit(r.H) + suffix}
+		if i == d.Entrance {
+			parts = append(parts, "entrance")
 		}
-		out = append(out, fmt.Sprintf("%*d. %s×%s%s · %s: ________________", width, r.Num, unit(r.W), unit(r.H), suffix, exits))
+		if st.Depth && i != d.Entrance {
+			if r.Depth < 0 {
+				parts = append(parts, "unreachable")
+			} else {
+				parts = append(parts, "depth "+strconv.Itoa(r.Depth))
+			}
+		}
+		if len(r.Doors) == 0 {
+			parts = append(parts, "no exits")
+		}
+		for _, x := range r.Doors {
+			var to []string
+			if x.Outside {
+				to = append(to, "outside")
+			}
+			for _, n := range x.To {
+				to = append(to, strconv.Itoa(n))
+			}
+			if len(to) == 0 {
+				to = []string{"dead end"}
+			}
+			parts = append(parts, x.Side+" → "+strings.Join(to, ", "))
+		}
+		note := r.Note
+		if note == "" {
+			note = "________________"
+		}
+		out = append(out, fmt.Sprintf("%*d. %s: %s", width, r.Num, strings.Join(parts, " · "), note))
 	}
 	return out
 }
 
 // Text is the whole text output: header, map, and key.
-func Text(d *dungeon.Dungeon, scale int) string {
+func Text(d *dungeon.Dungeon, st Style) string {
 	var b strings.Builder
 	b.WriteString(Header(d))
-	if scale > 0 {
-		fmt.Fprintf(&b, " · 1 square = %d ft", scale)
+	if st.Scale > 0 {
+		fmt.Fprintf(&b, " · 1 square = %d ft", st.Scale)
 	}
 	b.WriteString("\n\n")
 	for _, row := range Grid(d) {
@@ -113,10 +130,10 @@ func Text(d *dungeon.Dungeon, scale int) string {
 		b.WriteByte('\n')
 	}
 	b.WriteString("\nKey\n")
-	for _, line := range Key(d, scale) {
+	for _, line := range Key(d, st) {
 		b.WriteString(line)
 		b.WriteByte('\n')
 	}
-	b.WriteString("\n" + Command(d, scale) + "\n")
+	b.WriteString("\n" + d.Command(st.Scale) + "\n")
 	return b.String()
 }
