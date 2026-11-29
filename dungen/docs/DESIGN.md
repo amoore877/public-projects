@@ -68,7 +68,7 @@ sets how strongly it applies wherever "how much" makes sense.
   - **Servants' passages.** Candidate pairs have walls at most 8 squares apart and are at least 3 links apart on the main network. They're tried farthest-apart first, and `--service` takes that share of them.
   - **Depth** ignores hidden passages, and default maps are unchanged.
 
-### Ways in and out
+### Ways in and out, built as milestone 6
 
 Today a map has one way in: the entrance (G5). Real dungeons have back doors, stairs to the level below, a shaft from the surface, or a teleport circle. These are **ways**, and a map can have any number of them.
 
@@ -87,7 +87,7 @@ Today a map has one way in: the entrance (G5). Real dungeons have back doors, st
 - **G23. Asking for ways.** `--ways LIST` takes comma-separated kinds with counts, for example `--ways edge:2,stairs-down,shaft`.
   - **Edge ways** go to the room nearest each edge that isn't used yet (top, then left, then right), so back doors come out on different sides.
   - **Down ways** (`stairs-down`, `shaft`, `trapdoor`) go to deep rooms (the deepest third, G6). **Up ways** go to shallow ones. That matches how levels usually stack.
-  - **Teleport circles** come in pairs by default (`teleport` is two linked circles in rooms far apart by depth); `teleport:1` is a single circle that leads off the map.
+  - **Teleport circles** come in pairs: `teleport:N` is N linked pairs, each with one circle in a deep room and one in a shallow room (never the entrance). `teleport-out:N` is N single circles that lead off the map.
 - **G24. The main entrance can be any way.** `--entrance` gains in-room kinds: `--entrance shaft` drops the party into a room from above, with no edge corridor, in the room nearest the hub point (G10) or a random room. `--entrance room:N:stairs-down` picks the room. Depth (G6) and secret loop-backs (G14) measure from the main entrance.
 - **G25. Labels and the key.** Every way gets a letter (A, B, C, …), with A as the main entrance; the text map shows the kind's mark and the key lists them:
 
@@ -102,6 +102,14 @@ Today a map has one way in: the entrance (G5). Real dungeons have back doors, st
   - A linked teleport pair counts as a link for depth, so the far circle's room can be shallow.
   - Exits to the edge still show "→ outside" on their door, with the way's letter.
 - **G26. Saved maps.** The JSON format (G7) gains a `ways` list: label, kind, room (or none), square, edge side, linked label, and whether it's the main entrance. This is file version 2; version 1 files load as a single edge entrance. The editor (G20) can add, move and delete ways.
+
+- **As built.**
+  - **Order.** Ways are placed in this order: the main entrance and edge ways (so exits can name them), then teleport pairs (so depth counts them), then hidden passages (G14), then the other in-room ways (so they see final depths and doors).
+  - **Edge ways** go from the middle of the chosen room's wall straight to the edge. A room whose straight run would hit another room or a hidden passage is skipped for the next nearest.
+  - **Room choice** for in-room ways prefers rooms with no way yet, then goes by depth. Square choice is random among the free squares.
+  - **No space** for a way gives an error, not fewer ways.
+  - **Plain maps** (one edge entrance) print exactly as before. The "Ways in and out" section and the `(A)` labels appear only when there's more to say.
+  - **File version 2** stores the ways. Version 1 files load with the entrance as way A, found from the corridor on the map's edge.
 
 ### Layout: saffron-city
 
@@ -169,7 +177,7 @@ The editor comes in two forms over one shared core (G20): a local web page first
 | 3. ✅ Room sizing | G8–G10 | Pure placement changes; golden files for each preset. |
 | 4. ✅ Hallway style | G11–G12 | Cost tuning; tests assert bend counts for `--winding 0` and growth with higher values. |
 | 5. ✅ Connectedness | G13–G14 | Typed passages, secret and service doors in text, SVG, and key. |
-| 6. Ways in and out | G22–G26 | Edge and in-room ways, kinds and marks, labels and key section, file version 2. |
+| 6. ✅ Ways in and out | G22–G26 | Edge and in-room ways, kinds and marks, labels and key section, file version 2. |
 | 7. Layout: saffron-city | G27–G29 | Needs teleports from 6. Tests: every room is reachable from the entrance, and the entrance from every room, at any `--one-way`; no corridors on the map. |
 | 8. Shapes | G15, G17 | Mask, strictness; invariant tests per shape (rooms inside at strict 1). |
 | 9. Symmetry | G16, G17 | Tests: at strict 1 the map equals its own mirror. |

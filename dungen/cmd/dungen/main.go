@@ -78,7 +78,8 @@ func runGenerate(args []string, stdout, stderr io.Writer) int {
 	connect := fs.Float64("connect", -1, "0..1: share of neighbouring rooms joined beyond a tree, instead of --loops (default unset)")
 	fs.IntVar(&o.Shortcuts, "shortcuts", 0, "secret passages from the deepest rooms back to a room 2–3 in from the entrance")
 	fs.Float64Var(&o.Service, "service", 0, "0..1: share of rooms close on the map but far apart by corridor that get a servants' passage")
-	fs.StringVar(&o.Entrance, "entrance", "edge", "edge (the room nearest the bottom edge) or room:N")
+	fs.StringVar(&o.Entrance, "entrance", "edge", "edge (the room nearest the bottom edge), room:N, an in-room kind like shaft, or room:N:KIND")
+	fs.StringVar(&o.Ways, "ways", "", "more ways in and out, like edge:2,stairs-down,ladder,shaft,trapdoor,teleport,teleport-out")
 	scale := fs.Int("scale", 5, "feet per square in the key (0 for squares)")
 	out := outputFlags(fs)
 	if ok, code := parse(fs, args, "dungen [flags]\n       dungen render [flags] FILE.json", stderr); !ok {

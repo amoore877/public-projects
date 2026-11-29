@@ -25,6 +25,9 @@ const (
 // SVG draws the map as an SVG image, with the header and key under it.
 func SVG(d *dungeon.Dungeon, st Style) string {
 	key := Key(d, st)
+	if showWays(d) {
+		key = append(append(key, "", "Ways in and out"), Ways(d)...)
+	}
 	w, mapH := d.W*cell, d.H*cell
 	cmd := wrapWords(d.Command(st.Scale), (w-16)/6) // 10px monospace is about 6px a character
 	h := mapH + keyLine*(len(key)+2) + 14*len(cmd) + cell/2 + 4
@@ -86,15 +89,22 @@ func SVG(d *dungeon.Dungeon, st Style) string {
 		cx, cy := r.Center()
 		fmt.Fprintf(&b, `<text x="%d" y="%d">%d</text>`+"\n", cx*cell+cell/2, cy*cell+cell/2, r.Num)
 	}
-	// The way in: an E where the entrance corridor meets the edge.
+	// Ways out at the edge: E for the main entrance, letters for the rest.
 	for y := range d.H {
 		for x := range d.W {
 			if d.At(x, y) == dungeon.Corridor && d.OnEdge(x, y) {
-				fmt.Fprintf(&b, `<text x="%d" y="%d" fill="#b22222">E</text>`+"\n", x*cell+cell/2, y*cell+cell/2)
+				mark := "E"
+				if w, ok := d.WayAt(x, y); ok && !w.Main {
+					mark = w.Label
+				}
+				fmt.Fprintf(&b, `<text x="%d" y="%d" fill="#b22222">%s</text>`+"\n", x*cell+cell/2, y*cell+cell/2, mark)
 			}
 		}
 	}
 	b.WriteString("</g>\n")
+	for _, w := range d.Ways {
+		drawWay(&b, w)
+	}
 
 	b.WriteString(`<g fill="#222222" font-size="13">` + "\n")
 	y := mapH + keyLine + 2
@@ -138,4 +148,38 @@ func wrapWords(s string, width int) []string {
 		}
 	}
 	return append(lines, line)
+}
+
+// drawWay draws an in-room way's icon on each of its squares, with its label
+// small in the corner (G22).
+func drawWay(b *strings.Builder, w dungeon.Way) {
+	if w.Kind == "" || w.Kind == "edge" {
+		return
+	}
+	for _, q := range w.Squares {
+		x, y := q[0]*cell, q[1]*cell
+		switch w.Kind {
+		case "stairs-down", "stairs-up":
+			// Treads, closer together toward the bottom of the stairs.
+			for i, f := range []int{3, 7, 10, 12} {
+				if w.Kind == "stairs-up" {
+					f = []int{4, 6, 9, 13}[i]
+				}
+				fmt.Fprintf(b, `<line x1="%d" y1="%d" x2="%d" y2="%d" stroke="%s" stroke-width="1.5"/>`+"\n", x+2, y+f, x+cell-2, y+f, wallLine)
+			}
+		case "ladder":
+			fmt.Fprintf(b, `<path d="M%d %dv%d M%d %dv%d M%d %dh%d M%d %dh%d M%d %dh%d" stroke="%s" stroke-width="1.5"/>`+"\n",
+				x+4, y+1, cell-2, x+cell-4, y+1, cell-2, x+4, y+4, cell-8, x+4, y+8, cell-8, x+4, y+12, cell-8, wallLine)
+		case "shaft":
+			fmt.Fprintf(b, `<circle cx="%d" cy="%d" r="%d" fill="#1a1a1a"/>`+"\n", x+cell/2, y+cell/2, cell/2-2)
+		case "trapdoor":
+			fmt.Fprintf(b, `<rect x="%d" y="%d" width="%d" height="%d" fill="none" stroke="%s" stroke-dasharray="2 2"/>`+"\n", x+2, y+2, cell-4, cell-4, wallLine)
+			fmt.Fprintf(b, `<path d="M%d %dL%d %d" stroke="%s"/>`+"\n", x+2, y+2, x+cell-2, y+cell-2, wallLine)
+		case "teleport", "teleport-out":
+			fmt.Fprintf(b, `<circle cx="%d" cy="%d" r="%d" fill="none" stroke="#6a3d9a" stroke-width="1.5"/>`+"\n", x+cell/2, y+cell/2, cell/2-2)
+			fmt.Fprintf(b, `<circle cx="%d" cy="%d" r="2" fill="#6a3d9a"/>`+"\n", x+cell/2, y+cell/2)
+		}
+	}
+	q := w.Squares[0]
+	fmt.Fprintf(b, `<text x="%d" y="%d" font-size="7" fill="#b22222">%s</text>`+"\n", q[0]*cell+cell-5, q[1]*cell+7, w.Label)
 }

@@ -54,7 +54,8 @@ func TestErrors(t *testing.T) {
 	}{
 		{[]string{"--seed", "abc"}, 2, "must be a whole number"},
 		{[]string{"--format", "png"}, 2, "use text, svg or json"},
-		{[]string{"--entrance", "roof"}, 1, "use edge or room:N"},
+		{[]string{"--entrance", "roof"}, 1, "use edge, room:N"},
+		{[]string{"--ways", "portal"}, 1, "unknown kind \"portal\""},
 		{[]string{"--size", "huge"}, 1, "use small, medium or large"},
 		{[]string{"--aspect", "round"}, 1, "use any, square, wide, tall"},
 		{[]string{"--winding", "2"}, 1, "winding 2: must be 0 to 1"},
@@ -89,6 +90,7 @@ func TestPrintedCommandReproducesMap(t *testing.T) {
 		{"--size", "small", "--rooms", "12", "--fill", "0.3", "--aspect", "tall"},
 		{"--winding", "0.9", "--merge", "0.1", "--deadends", "5", "--rooms", "9"},
 		{"--connect", "0.6", "--shortcuts", "2", "--service", "0.5", "--rooms", "14", "--width", "80", "--height", "34"},
+		{"--ways", "edge:2,stairs-down,teleport,trapdoor", "--entrance", "shaft", "--hub", "0.5", "--rooms", "12", "--width", "80", "--height", "34"},
 	} {
 		_, out, _ := call(args...)
 		lines := strings.Split(strings.TrimSpace(out), "\n")

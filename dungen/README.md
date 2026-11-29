@@ -43,11 +43,33 @@ left), the rooms that door's corridors lead to, or `outside`. Corridors can
 join, so one door can lead to several rooms. The entrance is marked, and
 `--depth` adds how many rooms in each room is.
 
-## Entrance
+## Ways in and out
 
 By default the entrance is the room nearest the bottom edge, with a corridor
-straight down to the edge (`E`). `--entrance room:N` makes room N the entrance
-instead, with no way out drawn.
+straight down to the edge (`E`). `--entrance` also takes:
+
+- `room:N` to make room N the entrance with no way drawn;
+- an in-room kind such as `shaft`, where the party drops in from above, into the
+  room nearest the `--hub` point, or a random room;
+- `room:N:KIND`, for example `room:4:stairs-down`.
+
+`--ways` adds more, as comma-separated kinds with counts:
+`--ways edge:2,stairs-down,ladder,teleport`.
+
+| Kind | Map | Placed |
+|---|---|---|
+| `edge` | its letter where the corridor meets the edge | from the room nearest the top, then left, then right edge |
+| `stairs-down`, `stairs-up` | `>>`, `<<` | two squares along a wall; down in the deepest rooms, up in the shallowest |
+| `ladder` | `H` | any room |
+| `shaft` | `O` | a deep room |
+| `trapdoor` | `T` | a deep room; the key lists it as hidden |
+| `teleport` | `*` | a linked pair: one in a deep room, one in a shallow one (never the entrance); counts as a route for depth |
+| `teleport-out` | `*` | a single circle that leads off the map |
+
+Every way gets a letter, with A for the main entrance. The key lists each room's
+ways and a "Ways in and out" section; doors that lead outside say which way
+(`S → outside (A)`). In-room ways never sit next to a door, under the room's
+number, or next to another way.
 
 ## Saving and notes
 
@@ -77,7 +99,8 @@ that made the map; doors and depths in it are worked out again on load.
 | `--service 0..1` | 0 | servants' passages between rooms that are close on the map but far apart by corridor |
 | `--deadends N` | 0 | short corridors off the main ones that lead nowhere |
 | `--hub-from` | `center` | what `--hub` measures from: `center`, or `back` (the top edge, away from the entrance), for a throne room at the far end |
-| `--entrance` | `edge` | `edge` or `room:N` |
+| `--entrance` | `edge` | `edge`, `room:N`, an in-room kind, or `room:N:KIND` |
+| `--ways LIST` | | more ways in and out, like `edge:2,stairs-down,teleport` |
 | `--scale N` | 5 | feet per square in the key; `0` gives sizes in squares |
 | `--depth` | off | show each room's depth from the entrance in the key |
 | `--format` | `text` | `text`, `svg` or `json` |
@@ -114,8 +137,8 @@ that made the map; doors and depths in it are worked out again on load.
 - **Numbers.** Rooms are numbered in reading order, top to bottom, then left to
   right.
 
-Planned features (more ways in and out, shapes and
-symmetry, presets, an editor) are in [docs/DESIGN.md](docs/DESIGN.md).
+Planned features (the teleport-only saffron-city layout,
+shapes and symmetry, presets, an editor) are in [docs/DESIGN.md](docs/DESIGN.md).
 
 ## Development
 

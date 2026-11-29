@@ -33,15 +33,73 @@ func Grid(d *dungeon.Dungeon) []string {
 			rows[y][x] = glyph(d, x, y)
 		}
 	}
+	for _, w := range d.Ways {
+		if m, ok := wayMarks[w.Kind]; ok {
+			for _, q := range w.Squares {
+				rows[q[1]][q[0]] = m
+			}
+		}
+	}
 	for _, r := range d.Rooms {
-		cx, cy := r.Center()
-		label := strconv.Itoa(r.Num)
-		x0 := max(r.X, min(cx-(len(label)-1)/2, r.X+r.W-len(label)))
-		copy(rows[cy][x0:], label)
+		x0, y, _ := r.NumberAt()
+		copy(rows[y][x0:], strconv.Itoa(r.Num))
 	}
 	out := make([]string, d.H)
 	for y, row := range rows {
 		out[y] = strings.TrimRight(string(row), " ")
+	}
+	return out
+}
+
+// wayMarks are how in-room ways show on the text map (G22).
+var wayMarks = map[string]byte{
+	"stairs-down": '>', "stairs-up": '<', "ladder": 'H', "shaft": 'O',
+	"trapdoor": 'T', "teleport": '*', "teleport-out": '*',
+}
+
+// wayName is a kind as the key says it.
+func wayName(kind string) string {
+	switch kind {
+	case "teleport-out":
+		return "teleport (leads off the map)"
+	case "trapdoor":
+		return "trapdoor (hidden)"
+	}
+	return strings.ReplaceAll(kind, "-", " ")
+}
+
+// showWays reports whether the map has more to say about ways than the one
+// edge entrance every map has had since v0.2, so plain maps read as before.
+func showWays(d *dungeon.Dungeon) bool {
+	return len(d.Ways) > 1 || (len(d.Ways) == 1 && d.Ways[0].Kind != "edge")
+}
+
+// Ways lists the ways in and out (G25).
+func Ways(d *dungeon.Dungeon) []string {
+	sides := map[string]string{"N": "north", "E": "east", "S": "south", "W": "west"}
+	byLabel := map[string]dungeon.Way{}
+	for _, w := range d.Ways {
+		byLabel[w.Label] = w
+	}
+	var out []string
+	for _, w := range d.Ways {
+		var parts []string
+		if w.Main {
+			parts = append(parts, "entrance")
+		}
+		room := d.Rooms[w.Room-1]
+		switch {
+		case w.Kind == "edge":
+			parts = append(parts, fmt.Sprintf("edge, %s, into room %d", sides[w.Side], w.Room))
+		case w.Kind == "":
+			parts = append(parts, fmt.Sprintf("room %d", w.Room))
+		case w.Link != "":
+			o := byLabel[w.Link]
+			parts = append(parts, fmt.Sprintf("%s · room %d (depth %d) ↔ %s in room %d", wayName(w.Kind), w.Room, room.Depth, o.Label, o.Room))
+		default:
+			parts = append(parts, fmt.Sprintf("%s · room %d (depth %d)", wayName(w.Kind), w.Room, room.Depth))
+		}
+		out = append(out, w.Label+". "+strings.Join(parts, " · "))
 	}
 	return out
 }
@@ -52,6 +110,9 @@ func glyph(d *dungeon.Dungeon, x, y int) byte {
 		return '.'
 	case dungeon.Corridor:
 		if d.OnEdge(x, y) {
+			if w, ok := d.WayAt(x, y); ok && !w.Main {
+				return w.Label[0]
+			}
 			return 'E' // the way in
 		}
 		return '#'
@@ -101,13 +162,22 @@ func Key(d *dungeon.Dungeon, st Style) []string {
 				parts = append(parts, "depth "+strconv.Itoa(r.Depth))
 			}
 		}
+		for _, w := range d.Ways {
+			if w.Room == r.Num && w.Kind != "" && w.Kind != "edge" {
+				parts = append(parts, fmt.Sprintf("%s (%s)", strings.ReplaceAll(w.Kind, "-", " "), w.Label))
+			}
+		}
 		if len(r.Doors) == 0 {
 			parts = append(parts, "no exits")
 		}
 		for _, x := range r.Doors {
 			var to []string
 			if x.Outside {
-				to = append(to, "outside")
+				if showWays(d) {
+					to = append(to, "outside ("+strings.Join(x.Via, ", ")+")")
+				} else {
+					to = append(to, "outside")
+				}
 			}
 			for _, n := range x.To {
 				to = append(to, strconv.Itoa(n))
@@ -146,6 +216,13 @@ func Text(d *dungeon.Dungeon, st Style) string {
 	for _, line := range Key(d, st) {
 		b.WriteString(line)
 		b.WriteByte('\n')
+	}
+	if showWays(d) {
+		b.WriteString("\nWays in and out\n")
+		for _, line := range Ways(d) {
+			b.WriteString(line)
+			b.WriteByte('\n')
+		}
 	}
 	b.WriteString("\n" + d.Command(st.Scale) + "\n")
 	return b.String()

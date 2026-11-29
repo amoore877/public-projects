@@ -169,7 +169,7 @@ func TestOptionErrors(t *testing.T) {
 		"min room 1":          {MinRoom: 1},
 		"max room 3 is below": {MinRoom: 5, MaxRoom: 3},
 		"loops -2":            {Loops: -2},
-		"use edge or room:N":  {Entrance: "door"},
+		"use edge, room:N":    {Entrance: "door"},
 		"size \"huge\"":       {Size: "huge"},
 		"fill 1.5":            {Fill: 1.5},
 		"hub 2":               {Hub: 2},

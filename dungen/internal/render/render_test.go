@@ -48,6 +48,8 @@ func TestTextGolden(t *testing.T) {
 	golden(t, "seed21-winding.txt", Text(gen(t, dungeon.Options{Seed: 21, Width: 64, Height: 26, Rooms: 7, Winding: dungeon.Float(1), DeadEnds: 3}), Style{Scale: 5}))
 	golden(t, "seed21-straight.txt", Text(gen(t, dungeon.Options{Seed: 21, Width: 64, Height: 26, Rooms: 7, Winding: dungeon.Float(0), Merge: dungeon.Float(0)}), Style{Scale: 5}))
 	golden(t, "seed8-hidden.txt", Text(gen(t, dungeon.Options{Seed: 8, Width: 80, Height: 34, Rooms: 14, Shortcuts: 2, Service: 0.5}), Style{Scale: 5, Depth: true}))
+	golden(t, "seed8-ways.txt", Text(gen(t, dungeon.Options{Seed: 8, Width: 80, Height: 34, Rooms: 14, Ways: "edge:2,stairs-down,stairs-up,ladder,shaft,trapdoor,teleport,teleport-out"}), Style{Scale: 5}))
+	golden(t, "seed4-shaft.txt", Text(gen(t, dungeon.Options{Seed: 4, Entrance: "shaft", Hub: 0.5, Rooms: 9}), Style{Scale: 5}))
 	golden(t, "seed7-squares.txt", Text(gen(t, dungeon.Options{Seed: 7, Width: 40, Height: 20, Rooms: 5}), Style{Depth: true}))
 }
 
@@ -153,5 +155,28 @@ func TestWrapWords(t *testing.T) {
 		if len(line) > 50 {
 			t.Errorf("line too long: %q", line)
 		}
+	}
+}
+
+// Ways show on the map and in the key; plain maps don't get the section.
+func TestWaysDrawn(t *testing.T) {
+	d := gen(t, dungeon.Options{Seed: 8, Width: 80, Height: 34, Rooms: 14, Ways: "edge:2,stairs-down,stairs-up,ladder,shaft,trapdoor,teleport,teleport-out"})
+	text := Text(d, Style{})
+	for _, want := range []string{">", "<", "H", "O", "T", "*", "Ways in and out", "A. entrance · edge, south", "↔", "(leads off the map)", "trapdoor (hidden)", "outside (A)"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("text lacks %q", want)
+		}
+	}
+	svg := SVG(d, Style{})
+	for _, want := range []string{"<line", "<circle", "#6a3d9a", "Ways in and out"} {
+		if !strings.Contains(svg, want) {
+			t.Errorf("SVG lacks %q", want)
+		}
+	}
+	if plain := Text(gen(t, dungeon.Options{Seed: 8}), Style{}); strings.Contains(plain, "Ways in and out") || strings.Contains(plain, "outside (") {
+		t.Error("a plain map lists its ways")
+	}
+	if marked := Text(gen(t, dungeon.Options{Seed: 8, Entrance: "room:2"}), Style{}); !strings.Contains(marked, "A. entrance · room 2") {
+		t.Errorf("marked entrance:\n%s", marked)
 	}
 }

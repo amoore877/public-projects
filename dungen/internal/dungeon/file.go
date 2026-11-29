@@ -9,7 +9,7 @@ import (
 )
 
 // FileVersion is the version of the JSON format written by Marshal (G7).
-const FileVersion = 1
+const FileVersion = 2
 
 // File is a dungeon saved as JSON. Map, Rooms' rectangles, notes and the
 // entrance are what Load reads; doors and depth are written for other tools
@@ -24,6 +24,7 @@ type File struct {
 	Map      []string   `json:"map"`      // one string per row
 	Entrance int        `json:"entrance"` // the entrance's room number
 	Rooms    []FileRoom `json:"rooms"`
+	Ways     []Way      `json:"ways,omitempty"` // version 2 (G26); version 1 files have only the entrance
 }
 
 // FileRoom is one room in a File.
@@ -49,7 +50,7 @@ var cellChar = map[Cell]byte{
 func Marshal(d *Dungeon, scale int) ([]byte, error) {
 	f := File{
 		Version: FileVersion, Command: d.Command(scale), Options: d.Opts, Scale: scale,
-		Legend: legend, Entrance: d.Rooms[d.Entrance].Num,
+		Legend: legend, Entrance: d.Rooms[d.Entrance].Num, Ways: d.Ways,
 	}
 	for y := range d.H {
 		row := make([]byte, d.W)
@@ -139,8 +140,74 @@ func Load(data []byte) (*Dungeon, int, error) {
 		d.Rooms = append(d.Rooms, Room{Rect: r, Num: fr.Num, Note: strings.TrimSpace(fr.Note)})
 		d.rects = append(d.rects, r)
 	}
+	if f.Version == 1 {
+		d.Ways = []Way{d.v1Entrance(f.Entrance)}
+	} else if err := d.checkWays(f.Ways, f.Entrance); err != nil {
+		return nil, 0, fmt.Errorf("%w: %v", ErrBadFile, err)
+	}
 	d.finish()
 	return d, f.Scale, nil
+}
+
+// v1Entrance makes a version 1 file's entrance into way A: an edge way where
+// a corridor meets the edge of the map, or a marked room.
+func (d *Dungeon) v1Entrance(room int) Way {
+	for y := range d.H {
+		for x := range d.W {
+			if d.At(x, y) == Corridor && d.OnEdge(x, y) {
+				side := map[bool]string{true: "N"}[y == 0]
+				switch {
+				case y == d.H-1:
+					side = "S"
+				case x == 0:
+					side = "W"
+				case x == d.W-1:
+					side = "E"
+				}
+				return Way{Label: "A", Kind: "edge", Room: room, Squares: [][2]int{{x, y}}, Side: side, Main: true}
+			}
+		}
+	}
+	return Way{Label: "A", Kind: "", Room: room, Main: true}
+}
+
+// checkWays checks a version 2 file's ways and takes them.
+func (d *Dungeon) checkWays(ways []Way, entrance int) error {
+	if len(ways) == 0 || !ways[0].Main || ways[0].Room != entrance {
+		return fmt.Errorf("the first way must be the main entrance, in room %d", entrance)
+	}
+	labels := map[string]Way{}
+	for i, w := range ways {
+		switch {
+		case w.Label == "" || labels[w.Label].Label != "":
+			return fmt.Errorf("way %d has a missing or repeated label %q", i+1, w.Label)
+		case w.Kind != "" && !validKind(w.Kind):
+			return fmt.Errorf("way %s has unknown kind %q", w.Label, w.Kind)
+		case w.Room < 1 || w.Room > len(d.Rooms):
+			return fmt.Errorf("way %s is in room %d, which doesn't exist", w.Label, w.Room)
+		case i > 0 && w.Main:
+			return fmt.Errorf("way %s is a second main entrance", w.Label)
+		}
+		r := d.Rooms[w.Room-1]
+		for _, q := range w.Squares {
+			x, y := q[0], q[1]
+			if w.Kind == "edge" {
+				if d.At(x, y) != Corridor || !d.OnEdge(x, y) {
+					return fmt.Errorf("way %s's square %d,%d isn't a corridor on the edge", w.Label, x, y)
+				}
+			} else if !r.contains(x, y) {
+				return fmt.Errorf("way %s's square %d,%d isn't on room %d's floor", w.Label, x, y, w.Room)
+			}
+		}
+		labels[w.Label] = w
+	}
+	for _, w := range ways {
+		if w.Link != "" && labels[w.Link].Kind != "teleport" {
+			return fmt.Errorf("way %s links to %q, which isn't a teleport", w.Label, w.Link)
+		}
+	}
+	d.Ways = ways
+	return nil
 }
 
 func charCell(b byte) (Cell, bool) {
