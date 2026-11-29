@@ -148,7 +148,7 @@ A fight saves only its ruleset's name. To resume a fight in a ruleset from a fil
 
 Initiative is typed in by hand, as a decimal. Ties are settled by decimals: three creatures tied at 15 can be `15.3`, `15.2` and `15.1`. Exact ties between combatants are marked with `!` and a warning until you change one (`i`).
 
-To **Delay** (or Ready), change the initiative of the creature whose turn it is to the count it will act on. If that moves it past the next creature, the turn passes on ("Mira steps aside · turn passes to Orc"), the creatures in between act, and its turn comes again at the new count in the same round. Its durations don't count down a second time that round. `p` steps back over the pass; the new initiative stays.
+To **Delay** (or Ready), change the initiative of the creature whose turn it is to the count it will act on. If that moves it past the next creature, the turn passes on ("Mira steps aside · turn passes to Orc"), the creatures in between act, and its turn comes again at the new count in the same round. Its durations don't count down a second time that round, and nothing else does either, however rows get moved. `p` straight after the pass undoes the Delay, putting the initiative back. Moving the creature whose turn it is *earlier* keeps its turn, and `n` then goes on to whoever was next before the move.
 
 A group shares the initiative you give it, with decimals filled in to keep its members in order: `Goblin x4` at `12` becomes `12.4` … `12.1`. You can also give each member its own initiative, comma-separated: `14, 9, 11, 12`.
 
@@ -179,8 +179,9 @@ The effect gets its own `◆` row, right after its source's turn, as a reminder 
 - `T` on the effect row changes its targets as creatures move in or out.
 - `x` on the effect row ends it early (dispelled, concentration broken), with an optional reason for the log.
 - Removing a creature that is the source of effects asks whether to keep them or end them.
+- Type `conc` after the duration (`10 conc`, or `:fx Spirit Guardians 10 conc from mira`) for a **concentration** effect. The source shows `Conc: Spirit Guardians`, and when the source drops, is removed, gets a condition that breaks concentration (5e: Incapacitated, Paralyzed, Petrified, Stunned, Unconscious) or starts another concentration effect, the status line asks `Mira is down · end Spirit Guardians? [y/n]`. Nothing ends unless you say `y`. `src` instead of `conc` only ties the effect to its source being in the fight. A ruleset file can list its own breakers under `"breaksConcentration"`, by condition or health-state name.
 
-In `3.5e` an effect stays on the initiative count it began on, as the 3.5 rules have it. Its row sorts just before its source, and it counts down on its own row, so it ends just before that count comes up. If the source later Delays or Readies, the effect doesn't follow. Changing the initiative of a creature that is the source of effects asks whether to move them too: `y` for a mistyped initiative (they shift by the same amount), `n` for Delay or Ready.
+In `3.5e` an effect stays on the initiative count it began on, as the 3.5 rules have it. Its row sorts just before its source, and it counts down on its own row, so it ends just before that count comes up. If the source later Delays, Readies or leaves, the effect doesn't follow: it keeps its place in the order, ahead of anyone else on that count, until it ends. Changing the initiative of a creature that is the source of effects asks whether to move them too: `y` for a mistyped initiative (they shift by the same amount), `n` for Delay or Ready.
 
 ### The command bar
 
@@ -198,7 +199,7 @@ In `3.5e` an effect stays on the initiative count it began on, as the 3.5 rules 
 | `:maxhp TARGET N` | `:maxhp orc 24` | Set max HP |
 | `:cond TARGETS NAME [ROUNDS[e]] [by SOURCE] [-- NOTE]` | `:cond g3 dazed 1e by mira` | Add a condition (`e` = end of turn; with a source counts on the source's turn) |
 | `:uncond TARGET NAME` | `:uncond g3 prone` | Remove a condition |
-| `:fx NAME [ROUNDS[e]] [from SOURCE] [at INIT] [on TARGETS]` | `:fx Spirit Guardians 10 from mira on g1,g3` | Start an effect (`e` = end of turn) |
+| `:fx NAME [ROUNDS[e]] [conc\|src] [from SOURCE] [at INIT] [on TARGETS]` | `:fx Spirit Guardians 10 conc from mira on g1,g3` | Start an effect (`e` = end of turn; `conc` = concentration, `src` = ends with its source) |
 | `:fxadd FX TARGETS` / `:fxrm FX TARGETS` | `:fxrm spirit g1` | Change an effect's targets |
 | `:end FX [-- REASON]` | `:end spirit -- concentration broken` | End an effect early |
 | `:init TARGET VALUE` | `:init g2 12.35` | Set initiative |

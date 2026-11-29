@@ -31,3 +31,15 @@ func TestResyncToEarlierRoundRewritesHeading(t *testing.T) {
 		t.Errorf("round 1 entry not under a Round 1 heading:\n%s", got)
 	}
 }
+
+func TestEffectStartedNamesTheTie(t *testing.T) {
+	for tie, want := range map[combat.Tie]string{
+		combat.TieConc:   "Effect started: Bless (Mira, concentration)",
+		combat.TieSource: "Effect started: Bless (Mira, ends with Mira)",
+	} {
+		got, _ := logText(combat.EffectStarted{Name: "Bless", Source: "Mira", Tie: tie})
+		if got != want {
+			t.Errorf("%q: %q, want %q", tie, got, want)
+		}
+	}
+}

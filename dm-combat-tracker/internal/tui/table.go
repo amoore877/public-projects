@@ -99,6 +99,11 @@ func conditionsText(enc *combat.Encounter, c *combat.Combatant) string {
 			parts = append(parts, cond.Name)
 		}
 	}
+	for _, fx := range enc.EffectsFrom(c.ID) {
+		if fx.Tie == combat.TieConc {
+			parts = append(parts, "Conc: "+fx.Name)
+		}
+	}
 	for _, fx := range enc.LinkedEffects(c.ID) {
 		parts = append(parts, "◆ "+fx.Name)
 	}

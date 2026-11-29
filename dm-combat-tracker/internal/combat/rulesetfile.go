@@ -119,6 +119,13 @@ func (r *Ruleset) validate() error {
 		}
 		r.Conditions[i] = c
 	}
+	for i, c := range r.BreaksConcentration {
+		c = strings.TrimSpace(c)
+		if c == "" {
+			return fmt.Errorf("breaksConcentration entry %d is blank", i+1)
+		}
+		r.BreaksConcentration[i] = c
+	}
 	return nil
 }
 

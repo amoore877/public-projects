@@ -71,6 +71,7 @@ func TestParseRulesetRefusals(t *testing.T) {
 		`{"name":"x","states":[{"name":"down","max":0},{"name":"DOWN","min":5}]}`:                          `state "DOWN" is listed twice`,
 		`{"name":"x","hpFloor":-10,"states":[{"name":"down","max":0},{"name":"dying","min":-5,"max":-1}]}`: `states "down" and "dying" cover some`,
 		`{"name":"x","conditions":["Prone",""]}`:                                                           "condition 2 is blank",
+		`{"name":"x","breaksConcentration":[" "]}`:                                                         "breaksConcentration entry 1 is blank",
 		`{"name":"x","conditions":["Prone","prone "]}`:                                                     `condition "prone" is listed twice`,
 	} {
 		if _, err := ParseRuleset([]byte(file)); err == nil || !strings.Contains(err.Error(), want) {

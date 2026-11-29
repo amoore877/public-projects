@@ -147,6 +147,7 @@ type Effect struct {
 	// D76). It holds after the source moves or leaves, until the effect ends
 	// or its own initiative is edited.
 	Slot         int `json:"slot,omitempty"`
+	Tie          Tie `json:"tie,omitempty"`          // ends with its source or its concentration (D79)
 	StartedRound int `json:"startedRound,omitempty"` // see Combatant.StartedRound
 	TickedRound  int `json:"tickedRound,omitempty"`  // see Condition.TickedRound
 }

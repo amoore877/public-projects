@@ -13,6 +13,7 @@ type EffectSpec struct {
 	EndOfTurn  bool        // count down when Next leaves the anchor's turn (ET1, D72)
 	Targets    []RowID
 	Note       string
+	Tie        Tie // TieSource or TieConc ends it with its source (D79); needs a source
 }
 
 // AddEffect starts an effect. It gets its own row (by default right after its
@@ -27,6 +28,15 @@ func (e *Encounter) AddEffect(spec EffectSpec) (RowID, []Event, error) {
 	}
 	if spec.Rounds != nil && *spec.Rounds < 1 {
 		return 0, nil, fmt.Errorf("%w: duration must be at least 1 round", ErrInvalid)
+	}
+	switch spec.Tie {
+	case TieNone:
+	case TieSource, TieConc:
+		if spec.SourceID == 0 {
+			return 0, nil, fmt.Errorf("%w: a tied effect needs a source", ErrInvalid)
+		}
+	default:
+		return 0, nil, fmt.Errorf("%w: unknown tie %q", ErrInvalid, spec.Tie)
 	}
 	var init Initiative
 	sourceName := ""
@@ -62,11 +72,12 @@ func (e *Encounter) AddEffect(spec EffectSpec) (RowID, []Event, error) {
 		Targets:    targets,
 		Note:       cleanText(spec.Note),
 		AddedSeq:   e.newSeq(),
+		Tie:        spec.Tie,
 	}
 	e.Effects = append(e.Effects, fx)
 	return fx.ID, []Event{EffectStarted{
 		EventMeta: e.meta(), ID: fx.ID, Name: fx.Name, Source: sourceName,
-		Remaining: copyIntPtr(fx.Remaining), EndOfTurn: endOfTurn, Targets: names,
+		Remaining: copyIntPtr(fx.Remaining), EndOfTurn: endOfTurn, Targets: names, Tie: fx.Tie,
 	}}, nil
 }
 

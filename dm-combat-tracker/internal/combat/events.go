@@ -180,6 +180,7 @@ type (
 		Remaining *int
 		EndOfTurn bool
 		Targets   []string
+		Tie       Tie
 	}
 	EffectTargetsChanged struct {
 		EventMeta

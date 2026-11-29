@@ -111,3 +111,19 @@ func TestHugeAmountsAreRefused(t *testing.T) {
 		t.Fatalf("goblin 2 changed: %+v", g2)
 	}
 }
+
+// conc or src after the duration ties the effect to its source (D79).
+func TestFXTie(t *testing.T) {
+	e := encounter(t)
+	cmd := run(t, e, ":fx Spirit Guardians 10 conc from mira")
+	fx, _ := e.Effect(*cmd.Created)
+	if fx.Name != "Spirit Guardians" || fx.Tie != combat.TieConc || fx.Remaining == nil || *fx.Remaining != 10 {
+		t.Fatalf("got %+v", fx)
+	}
+	cmd = run(t, e, ":fx Mage Hand SRC from mira")
+	fx, _ = e.Effect(*cmd.Created)
+	if fx.Name != "Mage Hand" || fx.Tie != combat.TieSource || fx.Remaining != nil {
+		t.Fatalf("got %+v", fx)
+	}
+	parseErr(t, e, ":fx Fog conc at 10", "needs a source")
+}

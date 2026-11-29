@@ -674,13 +674,18 @@ func (m *Model) remove(id combat.RowID, name string, sourced combat.SourcedEffec
 				fx = append(fx, f.Name)
 			}
 		}
-		m.chain = &choicePrompt{
+		ask := &choicePrompt{
 			question: fmt.Sprintf("%s is the source of %s: keep or end?", name, strings.Join(fx, ", ")),
 			choices: []choice{
 				{key: "k", label: "keep (unsourced)", run: func(m *Model) overlay { m.remove(id, name, combat.KeepEffects); return nil }},
 				{key: "e", label: "end them", run: func(m *Model) overlay { m.remove(id, name, combat.EndEffects); return nil }},
 			},
 		}
+		if m.sess.Encounter().HasTied(nd.Effects) {
+			ask.enter = "e" // a tied effect ends with its source unless kept (TE2)
+			ask.question = fmt.Sprintf("%s is the source of %s: keep or end? (enter ends)", name, strings.Join(fx, ", "))
+		}
+		m.chain = ask
 	case err != nil:
 		m.fail(err)
 	case hasTurnStarted(out.Events):
@@ -729,4 +734,35 @@ func (m *Model) endCombat(keepPCs bool) {
 			m.info("Combat ended · archived as " + out.ArchivedTo)
 		}
 	}
+}
+
+// askEndTied asks, one effect at a time, whether to end the concentration
+// effects a change broke the tie of (D79, TE3). Nothing ends unless the DM
+// says so; esc keeps the rest.
+func (m *Model) askEndTied(ties []combat.BrokenTie) overlay {
+	for ; len(ties) > 0; ties = ties[1:] {
+		fx, ok := m.sess.Encounter().Effect(ties[0].Effect)
+		if !ok {
+			continue
+		}
+		id, name, rest := fx.ID, fx.Name, ties[1:]
+		return &choicePrompt{
+			question: fmt.Sprintf("%s · end %s?", ties[0].Reason, name),
+			choices: []choice{
+				{key: "y", label: "end it", run: func(m *Model) overlay {
+					if _, err := m.run(func(e *combat.Encounter) ([]combat.Event, error) {
+						return e.EndEffect(id, "concentration broken")
+					}); err != nil {
+						m.fail(err)
+					}
+					return m.askEndTied(rest)
+				}},
+				{key: "n", label: "keep it", run: func(m *Model) overlay {
+					m.info("Kept " + name)
+					return m.askEndTied(rest)
+				}},
+			},
+		}
+	}
+	return nil
 }

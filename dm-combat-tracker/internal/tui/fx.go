@@ -1,12 +1,14 @@
 package tui
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/amoore877/public-projects/dm-combat-tracker/internal/combat"
+	"github.com/amoore877/public-projects/dm-combat-tracker/internal/command"
 )
 
 // This file holds the effect keys (milestone 5): e starts an effect, T edits
@@ -142,11 +144,20 @@ func (m *Model) promptNewEffect() overlay {
 		return spec.Name + " (" + source + ")"
 	}
 
-	dur := &inputPrompt{help: "rounds (e.g. 10 or 1e for end of turn); blank = until ended"}
+	dur := &inputPrompt{help: "rounds (10, 1e = end of turn, 10 conc = concentration); blank = until ended"}
 	dur.submit = func(m *Model, text string) (overlay, error) {
 		text = strings.TrimSpace(text)
 		spec.Rounds = nil
 		spec.EndOfTurn = false
+		spec.Tie = combat.TieNone
+		if words := strings.Fields(text); len(words) > 0 {
+			if tie, ok := command.ParseTie(words[len(words)-1]); ok {
+				spec.Tie, text = tie, strings.Join(words[:len(words)-1], " ")
+			}
+		}
+		if spec.Tie != combat.TieNone && spec.SourceID == 0 {
+			return dur, errors.New("only an effect with a source can be conc or src")
+		}
 		if text != "" {
 			n, eot, err := combat.ParseDuration(text)
 			if err != nil {

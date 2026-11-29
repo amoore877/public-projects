@@ -116,7 +116,11 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			return m, nil
 		}
-		return m, m.handleKey(msg.String())
+		cmd := m.handleKey(msg.String())
+		if m.overlay == nil && m.chain != nil {
+			m.overlay, m.chain = m.chain, nil
+		}
+		return m, cmd
 	case tea.PasteMsg:
 		if m.tooSmall() || m.help {
 			return m, nil // the prompt isn't on screen
@@ -266,6 +270,11 @@ func (m *Model) runMerged(op session.Op, merge bool) (session.Outcome, error) {
 		return out, err
 	}
 	m.track(out)
+	if len(out.TieBroken) > 0 && m.chain == nil {
+		if ask := m.askEndTied(out.TieBroken); ask != nil {
+			m.chain = ask
+		}
+	}
 	if m.msg == "" {
 		var fired []string
 		for _, ev := range out.Events {

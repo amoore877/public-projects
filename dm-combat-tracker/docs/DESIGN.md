@@ -370,7 +370,7 @@ go test -cover ./...          # target: 90% or more in every package
 6. ✅ **Command bar + help overlay.**
 7. ✅ **Polish:** narrow-terminal layout, error banners, README usage docs.
 
-Milestones 8–12 are the [Rulesets](#rulesets) work; 13a–13b are [Undo and redo](#undo-and-redo); 14a–14b are the [Dice roller](#dice-roller); 15a–15c are [Dice in damage and healing](#dice-in-damage-and-healing); 16 is [Carry over PCs between fights](#carry-over-pcs-between-fights); 17 is [Quick initiative pass](#quick-initiative-pass); 18 is [Fuzzy jump](#fuzzy-jump); 19 is [Rename](#rename); 20 is [Counters and resources](#counters-and-resources); 21 is [Round countdowns](#round-countdowns); 22 is [End-of-turn durations](#end-of-turn-durations); 23a–23d are [Turn-order integrity](#turn-order-integrity); 24–30 are the [Table-side features](#table-side-features) (24 [Rolled initiative](#rolled-initiative), 25 [After-turn cues](#after-turn-cues), 26 [Damage reminders](#damage-reminders), 27 [Random pick](#random-pick), 28 [Readied actions](#readied-actions), 29 [Morale cue](#morale-cue), 30 [Bookmarks](#bookmarks)). Milestones 23–30 are designed, not built.
+Milestones 8–12 are the [Rulesets](#rulesets) work; 13a–13b are [Undo and redo](#undo-and-redo); 14a–14b are the [Dice roller](#dice-roller); 15a–15c are [Dice in damage and healing](#dice-in-damage-and-healing); 16 is [Carry over PCs between fights](#carry-over-pcs-between-fights); 17 is [Quick initiative pass](#quick-initiative-pass); 18 is [Fuzzy jump](#fuzzy-jump); 19 is [Rename](#rename); 20 is [Counters and resources](#counters-and-resources); 21 is [Round countdowns](#round-countdowns); 22 is [End-of-turn durations](#end-of-turn-durations); 23a–23d are [Turn-order integrity](#turn-order-integrity) (built); 24–30 are the [Table-side features](#table-side-features) (24 [Rolled initiative](#rolled-initiative), 25 [After-turn cues](#after-turn-cues), 26 [Damage reminders](#damage-reminders), 27 [Random pick](#random-pick), 28 [Readied actions](#readied-actions), 29 [Morale cue](#morale-cue), 30 [Bookmarks](#bookmarks)). Milestones 24–30 are designed, not built.
 
 ## Rulesets
 
@@ -798,7 +798,7 @@ Built as milestone 22, for [End-of-turn durations](REQUIREMENTS.md#end-of-turn-d
 
 ## Turn-order integrity
 
-Proposed as milestone 23, from the 2026-11-28 bug sweep. Not built yet. The decisions are D75–D79, settled 2026-11-28; the requirements are [Tied effects](REQUIREMENTS.md#tied-effects) (TE1–TE4).
+Built as milestone 23, from the 2026-11-28 bug sweep. The decisions are D75–D79, settled 2026-11-28; the requirements are [Tied effects](REQUIREMENTS.md#tied-effects) (TE1–TE4).
 
 Six confirmed bugs share one root cause: whether a row has already had its countdown this round is inferred from where it sits in the order, and Delay, `MoveEffects`, removing a source, or moving the turn holder earlier all change where rows sit. Each needs a repro test turned into a regression test before its fix.
 
@@ -824,14 +824,21 @@ Six confirmed bugs share one root cause: whether a row has already had its count
   - **Display.** The source's Conditions column shows `Conc: Spirit Guardians`, derived from the effect like linked conditions, so ending the effect clears it.
   - **Kept tied effects** count down in their slot (D76) like any other.
 
+### As built
+
+- `Combatant.StartedRound` / `Effect.StartedRound` mark the round a row's turn last started; `advance` starts the first later row that hasn't started this round, and wraps when none is left. Conditions, effects and turn-reset resources carry `TickedRound` / `ResetRound`, so each counts down (or resets) at most once a round. `TurnRecord` gains `Started`, `TickedPrev` and `Moved` for rewind.
+- A Delay (`delayIfPassed`) sets a moved row that already started back so it acts again, records each moved row's old initiative, and `Previous` puts those back with `InitiativeChanged` events in the log.
+- Schema v3. `store.Load` calls `Encounter.Upgrade` on a v2 file: rows up to the turn holder are marked as started, with their countdowns marked as counted; v2's `delayed` rows are marked as owed their turn; turn history is dropped, so `p` can't step back past the upgrade.
+- Tied effects: `Effect.Tie`, `Ruleset.BreaksConcentration`, `combat.BrokenTies` → `session.Outcome.TieBroken` → `askEndTied` in the TUI. A change made from a hotkey, a prompt or the command bar asks the same way.
+
 ### Build order
 
 | Milestone | Covers | Notes |
 |---|---|---|
-| 23a. Ticked-this-round | D75, T3, T4, T5 | Schema v3, which still loads v2 files with zeros meaning "not yet". Remove `Delayed` only once every Delay test passes on the new field. |
-| 23b. Stable effect slot | D76, T1 | Includes an E2E 3.5e story: Delay with a tie, effect stays put. |
-| 23c. Delay edges | D77, D78, T2, T6 | Rewind tests for every row in the T table. |
-| 23d. Tied effects | D79, TE1–TE4 | `Tie` field, `breaksConcentration` in ruleset files, `Outcome.TieBroken`, `y/n` question, `Conc:` display, E2E 5e story: Mira drops, `y` ends Spirit Guardians. |
+| 23a. ✅ Ticked-this-round | D75, T3, T4, T5 | Schema v3, which still loads v2 files with zeros meaning "not yet". Remove `Delayed` only once every Delay test passes on the new field. |
+| 23b. ✅ Stable effect slot | D76, T1 | Includes an E2E 3.5e story: Delay with a tie, effect stays put. |
+| 23c. ✅ Delay edges | D77, D78, T2, T6 | Rewind tests for every row in the T table. |
+| 23d. ✅ Tied effects | D79, TE1–TE4 | `Tie` field, `breaksConcentration` in ruleset files, `Outcome.TieBroken`, `y/n` question, `Conc:` display, E2E 5e story: Mira drops, `y` ends Spirit Guardians. |
 
 ### Other gaps from the sweep (not yet planned)
 
@@ -971,7 +978,7 @@ Candidate features that fit the tracker's scope (keyboard-first 80×24 TUI, sing
 5. ✅ **Counters / pips ("Resources").** Generic per-combatant named counters (e.g. `LA 2/3`, `LR 1/3`, `Rxn 1/1`, death saves, ammo) with optional auto-reset at the start of that creature's turn.
 6. ✅ **Round / turn countdowns.** Standalone deferred reminders not tied to targets (e.g. reinforcements arriving in 3 rounds or a hazard on round 5) with a header/table countdown and an alert + log entry when due.
 7. ✅ **End-of-turn duration option.** Optional end-of-turn duration anchor (e.g. `1e`, ticking when `n` leaves the anchor's turn) alongside the default start-of-turn countdown (D12).
-8. **Turn-order integrity and tied effects** (milestone 23).
+8. ✅ **Turn-order integrity and tied effects** (milestone 23).
 9. **Table-side features** (milestones 24–30): rolled initiative, after-turn cues, damage reminders, random pick, readied actions, morale cue, bookmarks.
 
 ### Backlog

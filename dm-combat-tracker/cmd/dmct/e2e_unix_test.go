@@ -1383,3 +1383,24 @@ func TestDelayKeepsEffectSlot(t *testing.T) {
 	}
 	a.quit()
 }
+
+// 5e: Mira concentrates on Spirit Guardians, drops to 0, and y ends it with
+// the reason in the log (D79).
+func TestConcentrationBreaks(t *testing.T) {
+	dir := t.TempDir()
+	a := launch(t, dir, "--log", "recap.md")
+	a.do(":add Mira 15 10 pc"+enter, "10/10")
+	a.do(":add Goblin 12 7"+enter, "7/7")
+	a.do(":fx Spirit Guardians 10 conc from mira on goblin"+enter, "Conc: Spirit")
+	a.do(":start"+enter, "Round 1 ─ Turn: Mira")
+	a.do(":dmg mira 12"+enter, "Mira is down · end Spirit Guardians?")
+	a.do("y", "n next")
+	a.gone("Spirit Guardians")
+	a.quit()
+	lines := strings.Join(logLines(t, filepath.Join(dir, "recap.md")), "\n")
+	for _, want := range []string{"Spirit Guardians (concentration broken)"} {
+		if !strings.Contains(lines, want) {
+			t.Errorf("log is missing %q:\n%s", want, lines)
+		}
+	}
+}

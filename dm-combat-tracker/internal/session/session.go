@@ -116,6 +116,9 @@ type Outcome struct {
 	ArchivedTo string // set when combat ended and the state file was archived
 	Undid      bool   // from Undo: Events are the change that was undone
 	Redid      bool   // from Redo: Events are the change that was made again
+	// TieBroken lists concentration effects this change broke the tie of
+	// (D79), for the DM to end or keep. Nothing has been ended.
+	TieBroken []combat.BrokenTie
 }
 
 // Op is one domain operation, e.g.
@@ -146,7 +149,7 @@ func (s *Session) apply(op Op, merge bool) (Outcome, error) {
 	if err != nil {
 		return Outcome{}, err
 	}
-	out := Outcome{Events: evs}
+	out := Outcome{Events: evs, TieBroken: combat.BrokenTies(s.enc, evs)}
 	if len(evs) == 0 {
 		return out, nil
 	}

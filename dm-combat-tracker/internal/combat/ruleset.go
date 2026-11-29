@@ -32,6 +32,9 @@ type Ruleset struct {
 	// Conditions is the preset list for the picker (RS8). Custom names are
 	// always allowed.
 	Conditions []string `json:"conditions"`
+	// BreaksConcentration names the conditions and health states that break
+	// a concentration effect's tie to its source (D79), matched ignoring case.
+	BreaksConcentration []string `json:"breaksConcentration,omitempty"`
 }
 
 // HealthState is a named state a combatant is in while its HP is within

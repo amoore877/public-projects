@@ -295,6 +295,12 @@ func logText(ev combat.Event) (string, bool) {
 			}
 			extra = append(extra, dur)
 		}
+		switch e.Tie {
+		case combat.TieConc:
+			extra = append(extra, "concentration")
+		case combat.TieSource:
+			extra = append(extra, "ends with "+e.Source)
+		}
 		text := "Effect started: " + e.Name + paren(strings.Join(extra, ", "))
 		if len(e.Targets) > 0 {
 			text += " on " + strings.Join(e.Targets, ", ")

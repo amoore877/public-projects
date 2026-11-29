@@ -68,7 +68,7 @@ var Specs = []Spec{
 	{":maxhp TARGET N", ":maxhp orc 24", "set max HP; a lower max brings HP down"},
 	{":cond TARGETS NAME [ROUNDS[e]] [by SOURCE] [-- NOTE]", ":cond g3 dazed 1e by mira", "add a condition (trailing e = end of turn; with a source counts on source's turn)"},
 	{":uncond TARGET NAME", ":uncond g3 prone", "remove a condition"},
-	{":fx NAME [ROUNDS[e]] [from SOURCE] [at INIT] [on TARGETS]", ":fx Spirit Guardians 10 from mira on g1,g3", "start an effect (trailing e = end of turn)"},
+	{":fx NAME [ROUNDS[e]] [conc|src] [from SOURCE] [at INIT] [on TARGETS]", ":fx Spirit Guardians 10 conc from mira on g1,g3", "start an effect (e = end of turn; conc/src = ends with its source)"},
 	{":fxadd FX TARGETS", ":fxadd spirit g2", "add effect targets"},
 	{":fxrm FX TARGETS", ":fxrm spirit g1", "remove effect targets"},
 	{":end FX [-- REASON]", ":end spirit -- concentration broken", "end an effect early"},
@@ -526,6 +526,18 @@ func parseUncond(enc *combat.Encounter, words []string) (Command, error) {
 	return Command{}, lastErr
 }
 
+// ParseTie reads the word after an effect's duration that ties it to its
+// source (D79): "conc" for concentration, "src" to end with the source.
+func ParseTie(word string) (combat.Tie, bool) {
+	switch strings.ToLower(word) {
+	case "conc":
+		return combat.TieConc, true
+	case "src":
+		return combat.TieSource, true
+	}
+	return combat.TieNone, false
+}
+
 func parseFX(enc *combat.Encounter, words []string) (Command, error) {
 	// Spell names can contain the keywords ("Protection from Evil and Good"),
 	// so if splitting at the first keywords fails, read the earliest ones as
@@ -549,7 +561,7 @@ func parseFX(enc *combat.Encounter, words []string) (Command, error) {
 // parseFXSplit parses :fx with the first literal keyword words read as part
 // of the effect name. more reports whether a further keyword word exists.
 func parseFXSplit(enc *combat.Encounter, words []string, literal int) (_ Command, _ error, more bool) {
-	usage := errors.New("usage: :fx NAME [ROUNDS] [from SOURCE] [at INIT] [on TARGETS]")
+	usage := errors.New("usage: :fx NAME [ROUNDS] [conc|src] [from SOURCE] [at INIT] [on TARGETS]")
 	// Split at the keywords; the name is everything before the first one.
 	parts := map[string][]string{}
 	cur := "name"
@@ -581,6 +593,11 @@ func parseFXSplit(enc *combat.Encounter, words []string, literal int) (_ Command
 	}
 	spec := combat.EffectSpec{}
 	if len(nameWords) > 1 {
+		if tie, ok := ParseTie(nameWords[len(nameWords)-1]); ok {
+			spec.Tie, nameWords = tie, nameWords[:len(nameWords)-1]
+		}
+	}
+	if len(nameWords) > 1 {
 		last := nameWords[len(nameWords)-1]
 		if n, eot, err := combat.ParseDuration(last); err == nil {
 			spec.Rounds, spec.EndOfTurn, nameWords = &n, eot, nameWords[:len(nameWords)-1]
@@ -602,6 +619,9 @@ func parseFXSplit(enc *combat.Encounter, words []string, literal int) (_ Command
 			return Command{}, err, totalKW > literal
 		}
 		spec.Initiative = &v
+	}
+	if spec.Tie != combat.TieNone && spec.SourceID == 0 {
+		return Command{}, errors.New("a conc or src effect needs a source (from NAME)"), totalKW > literal
 	}
 	if spec.SourceID == 0 && spec.Initiative == nil {
 		return Command{}, errors.New("an effect needs a source (from NAME) or an initiative (at N)"), totalKW > literal

@@ -360,3 +360,24 @@ func TestCarryOverPCsPersistsAndClearsUndo(t *testing.T) {
 	}
 	s2.Close()
 }
+
+// A change that knocks out a concentrating caster reports the tie it broke,
+// and the effect is still running (D79).
+func TestOutcomeReportsBrokenTies(t *testing.T) {
+	_, cfg := setup(t)
+	s, _ := open(t, cfg)
+	apply(t, s, addOp("Mira", 15, 10))
+	apply(t, s, func(e *combat.Encounter) ([]combat.Event, error) {
+		mira := e.Combatants[0].ID
+		_, evs, err := e.AddEffect(combat.EffectSpec{Name: "Bless", SourceID: mira, Tie: combat.TieConc})
+		return evs, err
+	})
+	apply(t, s, start)
+	out := apply(t, s, damage("Mira", 20))
+	if len(out.TieBroken) != 1 || out.TieBroken[0].Reason != "Mira is down" {
+		t.Fatalf("TieBroken = %+v", out.TieBroken)
+	}
+	if len(s.Encounter().Effects) != 1 {
+		t.Error("the effect was ended")
+	}
+}

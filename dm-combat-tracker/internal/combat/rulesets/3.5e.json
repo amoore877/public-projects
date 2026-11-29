@@ -15,5 +15,9 @@
     "Nauseated", "Panicked", "Paralyzed", "Petrified", "Pinned", "Prone",
     "Shaken", "Sickened", "Stable", "Stunned", "Turned", "Unconscious",
     "Concentrating"
+  ],
+  "breaksConcentration": [
+    "dying", "dead", "Dazed", "Helpless", "Paralyzed", "Petrified", "Stunned",
+    "Unconscious"
   ]
 }
