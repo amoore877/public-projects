@@ -159,10 +159,10 @@ Settled 2026-11-28:
 - **Editor:** both, web first (G20–G21, G18).
 - **Entrance:** the bottom edge, as the simplest to build (G5).
 - **Secret loop-backs:** a seeded random room at depth 2–3 from the entrance (G14).
+- **Way labels:** letters A, B, C…, with the main entrance as A (G25).
+- **Teleports and depth:** a linked teleport pair counts as a route for depth (G25).
+- **Placement by depth:** down ways go to deep rooms and up ways to shallow ones automatically (G23).
 
 ## Open questions
 
 1. **More presets.** Which styles come after `crypt`, `warren`, `palace` and `keep`?
-2. **Way labels.** Letters A, B, C… with the main entrance as A (proposed), or kind-based labels (E1, S1, T1)?
-3. **Teleports and depth.** Should a linked teleport pair shorten depth (proposed: yes, it's a real route), or should depth follow only walkable routes?
-4. **Placement by depth.** Should down ways go to deep rooms and up ways to shallow ones automatically (proposed), or anywhere at random unless `room:N` is given?
