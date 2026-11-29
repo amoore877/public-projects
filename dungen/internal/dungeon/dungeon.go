@@ -82,14 +82,57 @@ type Options struct {
 	// Entrance is "edge" (default): the room nearest the bottom edge, with a
 	// corridor out to it; or "room:N" to mark room N without one (G5).
 	Entrance string `json:"entrance"`
+
+	// Room sizing (G8–G10). Zero values give v0.1's uniformly random rooms.
+	Size    string  `json:"size,omitempty"`    // small, medium or large: sets MinRoom/MaxRoom/Fill left at zero
+	Fill    float64 `json:"fill,omitempty"`    // 0..1: how much of its area a room takes; 0 for uniformly random
+	Aspect  string  `json:"aspect,omitempty"`  // any (default), square, wide, tall, or a width÷height ratio like 1.5
+	Hub     float64 `json:"hub,omitempty"`     // -1..1: big rooms toward the hub point (> 0) or away from it (< 0)
+	HubFrom string  `json:"hubFrom,omitempty"` // center (default) or back: the middle of the top edge, away from the entrance
+}
+
+// sizes are the --size presets: MinRoom, MaxRoom, Fill.
+var sizes = map[string]struct {
+	min, max int
+	fill     float64
+}{
+	"small":  {2, 5, 0.4},
+	"medium": {3, 10, 0},
+	"large":  {5, 14, 0.75},
+}
+
+// ratio returns the width÷height ratio rooms aim for, if any (G9).
+func (o Options) ratio() (float64, bool) {
+	switch o.Aspect {
+	case "", "any":
+		return 0, false
+	case "square":
+		return 1, true
+	case "wide":
+		return 2, true
+	case "tall":
+		return 0.5, true
+	}
+	r, err := strconv.ParseFloat(o.Aspect, 64)
+	return r, err == nil && r >= minRatio && r <= 1/minRatio
+}
+
+const minRatio = 0.2
+
+// hubPoint is where --hub measures from (G10).
+func (o Options) hubPoint() (float64, float64) {
+	if o.HubFrom == "back" {
+		return float64(o.Width) / 2, 0
+	}
+	return float64(o.Width) / 2, float64(o.Height) / 2
 }
 
 // Command is the dungen command line that makes this map again, with the key
 // scale, so the inputs travel with the output (G1).
 func (d *Dungeon) Command(scale int) string {
 	o := d.Opts
-	return fmt.Sprintf("dungen --seed %d --width %d --height %d --rooms %d --loops %d --min %d --max %d --entrance %s --scale %d",
-		d.Seed, o.Width, o.Height, o.Rooms, o.Loops, o.MinRoom, o.MaxRoom, o.Entrance, scale)
+	return fmt.Sprintf("dungen --seed %d --width %d --height %d --rooms %d --loops %d --min %d --max %d --fill %g --aspect %s --hub %g --hub-from %s --entrance %s --scale %d",
+		d.Seed, o.Width, o.Height, o.Rooms, o.Loops, o.MinRoom, o.MaxRoom, o.Fill, o.Aspect, o.Hub, o.HubFrom, o.Entrance, scale)
 }
 
 // Limits on Options.
@@ -108,11 +151,43 @@ func (o *Options) defaults() error {
 	if o.Rooms == 0 {
 		o.Rooms = 8
 	}
+	if o.Size != "" {
+		p, ok := sizes[o.Size]
+		if !ok {
+			return fmt.Errorf("size %q: use small, medium or large", o.Size)
+		}
+		if o.MinRoom == 0 {
+			o.MinRoom = p.min
+		}
+		if o.MaxRoom == 0 {
+			o.MaxRoom = max(p.max, o.MinRoom)
+		}
+		if o.Fill == 0 {
+			o.Fill = p.fill
+		}
+	}
 	if o.MinRoom == 0 {
 		o.MinRoom = 3
 	}
 	if o.MaxRoom == 0 {
-		o.MaxRoom = 10
+		o.MaxRoom = max(10, o.MinRoom)
+	}
+	if o.Aspect == "" {
+		o.Aspect = "any"
+	}
+	if o.HubFrom == "" {
+		o.HubFrom = "center"
+	}
+	switch {
+	case o.Fill < 0 || o.Fill > 1:
+		return fmt.Errorf("fill %g: must be 0 to 1", o.Fill)
+	case o.Hub < -1 || o.Hub > 1:
+		return fmt.Errorf("hub %g: must be -1 to 1", o.Hub)
+	case o.HubFrom != "center" && o.HubFrom != "back":
+		return fmt.Errorf("hub-from %q: use center or back", o.HubFrom)
+	}
+	if _, ok := o.ratio(); !ok && o.Aspect != "any" {
+		return fmt.Errorf("aspect %q: use any, square, wide, tall, or a ratio from %g to %g", o.Aspect, minRatio, 1/minRatio)
 	}
 	if o.Loops == 0 {
 		o.Loops = o.Rooms / 4

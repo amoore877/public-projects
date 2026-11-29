@@ -64,6 +64,11 @@ that made the map; doors and depths in it are worked out again on load.
 | `--rooms N` | 8 | exactly this many rooms (1–99), or an error if they can't fit |
 | `--loops N` | rooms/4 | extra corridors so there's more than one way round; `-1` for none |
 | `--min`, `--max` | 3, 10 | smallest and largest room side in squares |
+| `--size` | | `small` (2–5), `medium` (3–10) or `large` (5–14): sets `--min`, `--max` and `--fill` unless you give them |
+| `--fill 0..1` | random | how much of its area each room takes: 0.1 for cramped cells, 0.9 for rooms that fill their space |
+| `--aspect` | `any` | room shape: `square`, `wide` (2:1), `tall` (1:2), or a width÷height ratio like `1.5` |
+| `--hub -1..1` | 0 | where the big rooms go: toward the middle (1 gives a great hall), or out at the edges (−1) |
+| `--hub-from` | `center` | what `--hub` measures from: `center`, or `back` (the top edge, away from the entrance), for a throne room at the far end |
 | `--entrance` | `edge` | `edge` or `room:N` |
 | `--scale N` | 5 | feet per square in the key; `0` gives sizes in squares |
 | `--depth` | off | show each room's depth from the entrance in the key |
@@ -82,10 +87,15 @@ that made the map; doors and depths in it are worked out again on load.
   costs more than walking an existing passage, bending costs extra, and going
   through a wall costs a lot. So corridors run straight, share routes, go
   through a wall once and head-on, and reuse doors. Corners can't be doors.
+- **Sizing.** `--aspect` tilts how the map is split so wide rooms get wide
+  areas, then draws each room's height from its width within ±20%. `--hub`
+  sometimes moves split lines away from (or toward) the hub point, which makes
+  the areas there bigger (or smaller), and raises (or lowers) how much of its
+  area a room takes the nearer it is.
 - **Numbers.** Rooms are numbered in reading order, top to bottom, then left to
   right.
 
-Planned features (room sizing, winding halls, secret
+Planned features (winding halls, secret
 loop-backs, shapes and symmetry, an editor) are in [docs/DESIGN.md](docs/DESIGN.md).
 
 ## Development

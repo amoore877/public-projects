@@ -41,4 +41,4 @@ Key
 7. 15×45 ft · entrance · N → 3, 6 · S → outside: ________________
 8. 25×20 ft · N → 1, 5: ________________
 
-dungen --seed 42 --width 60 --height 30 --rooms 8 --loops 2 --min 3 --max 10 --entrance edge --scale 5
+dungen --seed 42 --width 60 --height 30 --rooms 8 --loops 2 --min 3 --max 10 --fill 0 --aspect any --hub 0 --hub-from center --entrance edge --scale 5

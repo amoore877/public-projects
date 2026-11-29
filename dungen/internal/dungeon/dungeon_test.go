@@ -37,6 +37,11 @@ func TestInvariants(t *testing.T) {
 		{Width: 40, Height: 40, Rooms: 12, MinRoom: 2, MaxRoom: 4, Loops: -1},
 		{Width: 12, Height: 12, Rooms: 1},
 		{Rooms: 6, Entrance: "room:3"},
+		{Size: "small", Rooms: 15},
+		{Size: "large", Rooms: 6, Width: 90, Height: 40},
+		{Aspect: "wide", Fill: 0.9},
+		{Aspect: "0.4", Hub: 1},
+		{Hub: -0.7, HubFrom: "back", Size: "medium"},
 	}
 	for _, base := range sizes {
 		for seed := range uint64(150) {
@@ -157,6 +162,12 @@ func TestOptionErrors(t *testing.T) {
 		"max room 3 is below": {MinRoom: 5, MaxRoom: 3},
 		"loops -2":            {Loops: -2},
 		"use edge or room:N":  {Entrance: "door"},
+		"size \"huge\"":       {Size: "huge"},
+		"fill 1.5":            {Fill: 1.5},
+		"hub 2":               {Hub: 2},
+		"hub-from \"top\"":    {HubFrom: "top"},
+		"aspect \"flat\"":     {Aspect: "flat"},
+		"aspect \"9\"":        {Aspect: "9"},
 		"room must be 1 to 8": {Entrance: "room:9"},
 	} {
 		if _, err := Generate(o); err == nil || !strings.Contains(err.Error(), want) {

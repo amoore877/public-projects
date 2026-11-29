@@ -26,11 +26,19 @@ sets how strongly it applies wherever "how much" makes sense.
   - **As built.** The map is stored as rows of characters (`' '` rock, `.` floor, `#` corridor, `+` door, `W` wall) with each room's rectangle and note. Load trusts those and works out doors and depths again, so a map renders the same even if the generator changes later.
   - Unknown fields are refused, and every refusal says what's wrong ("room 3 has '#' on its floor at 12,7").
 
-### Room sizing
+### Room sizing, built as milestone 3
 
 - **G8. `--size small|medium|large`** sets `--min`/`--max` and how much of its area each room fills (`--fill 0..1`, default 0.5: a room takes a random share of its area; 1 makes it as large as fits).
 - **G9. `--aspect`**: `any` (default), `square`, `wide`, `tall`, or a ratio like `2` (twice as wide as tall). Room sides are drawn to fit the ratio within ±20%. The BSP splits lean the same way so the areas can hold such rooms.
 - **G10. `--hub -1..1`**, for how central the big rooms are. At 0, size doesn't depend on position (today's behaviour). Positive values push BSP split points away from the centre, so central areas, and their rooms, are bigger. With `--fill`, that scales by closeness to the centre, so `--hub 1` gives one great hall with small rooms around it. Negative values put the big rooms at the edges. "Centre" means the middle of the shape (G15), or the entrance's opposite end with `--hub-from entrance`, for a "throne room at the back" layout.
+
+- **As built.**
+  - `--fill 0` (the default) keeps v0.1's uniformly random sides, and so do `--aspect any` and `--hub 0`. Default maps are unchanged square for square.
+  - Presets: `small` is 2–5 squares with fill 0.4, `medium` is today's 3–10, and `large` is 5–14 with fill 0.75. Flags given alongside a preset win.
+  - Fill draws each side near its target, give or take 15%.
+  - Hub works two ways at once. With chance |hub| a split takes the farthest (or nearest) of three random positions from the hub point. Each room's fill target also shifts by up to ±0.75 × hub with closeness to the hub point.
+  - `--hub-from back` measures from the middle of the top edge, the far end from the bottom-edge entrance.
+  - The remake line lists the resolved `--min`, `--max` and `--fill` instead of `--size`.
 
 ### Hallway style
 
@@ -92,7 +100,7 @@ The editor comes in two forms over one shared core (G20): a local web page first
 |---|---|---|
 | 1. ✅ Generator | G1–G4 | Text and SVG, key, reproduce command. |
 | 2. ✅ Entrance, depth, JSON | G5–G7 | Everything after needs depth or the file format. |
-| 3. Room sizing | G8–G10 | Pure placement changes; golden files for each preset. |
+| 3. ✅ Room sizing | G8–G10 | Pure placement changes; golden files for each preset. |
 | 4. Hallway style | G11–G12 | Cost tuning; tests assert bend counts for `--winding 0` and growth with higher values. |
 | 5. Connectedness | G13–G14 | Typed passages, secret and service doors in text, SVG, and key. |
 | 6. Shapes | G15, G17 | Mask, strictness; invariant tests per shape (rooms inside at strict 1). |

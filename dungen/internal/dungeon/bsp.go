@@ -2,6 +2,7 @@ package dungeon
 
 import (
 	"fmt"
+	"math"
 	"math/rand/v2"
 )
 
@@ -39,31 +40,57 @@ func partition(rng *rand.Rand, o Options) (*node, error) {
 			return nil, fmt.Errorf("%w: only %d rooms of at least %d squares fit on a %d×%d map", ErrNoRoom, len(leaves), o.MinRoom, o.Width, o.Height)
 		}
 		l := leaves[best]
-		l.split(rng, minSide)
+		l.split(rng, minSide, o)
 		leaves[best] = l.kids[0]
 		leaves = append(leaves, l.kids[1])
 	}
 	return root, nil
 }
 
-func (n *node) split(rng *rand.Rand, minSide int) {
-	// Across the longer side, unless only the other one is long enough.
+func (n *node) split(rng *rand.Rand, minSide int, o Options) {
+	// Across the longer side, unless only the other one is long enough. With
+	// an aspect ratio (G9), "longer" is measured against it, so wide rooms
+	// get wide areas.
 	vertical := n.W >= n.H
+	if r, ok := o.ratio(); ok {
+		vertical = float64(n.W)/r >= float64(n.H)
+	}
 	if n.W < 2*minSide {
 		vertical = false
 	} else if n.H < 2*minSide {
 		vertical = true
 	}
 	r := n.Rect
+	hx, hy := o.hubPoint()
 	if vertical {
-		at := minSide + rng.IntN(r.W-2*minSide+1)
+		at := splitAt(rng, r.X, r.W, minSide, o.Hub, hx)
 		n.kids[0] = &node{Rect: Rect{r.X, r.Y, at, r.H}}
 		n.kids[1] = &node{Rect: Rect{r.X + at, r.Y, r.W - at, r.H}}
 	} else {
-		at := minSide + rng.IntN(r.H-2*minSide+1)
+		at := splitAt(rng, r.Y, r.H, minSide, o.Hub, hy)
 		n.kids[0] = &node{Rect: Rect{r.X, r.Y, r.W, at}}
 		n.kids[1] = &node{Rect: Rect{r.X, r.Y + at, r.W, r.H - at}}
 	}
+}
+
+// splitAt picks where to split a side of length size starting at start. With
+// hub (G10) set, it sometimes (with chance |hub|) takes the farthest of three
+// tries from the hub point (hub > 0), leaving a bigger area around it, or the
+// nearest (hub < 0), leaving smaller ones there.
+func splitAt(rng *rand.Rand, start, size, minSide int, hub float64, point float64) int {
+	pick := func() int { return minSide + rng.IntN(size-2*minSide+1) }
+	at := pick()
+	if hub == 0 || rng.Float64() >= math.Abs(hub) {
+		return at
+	}
+	dist := func(a int) float64 { return math.Abs(float64(start+a) - point) }
+	for range 2 {
+		c := pick()
+		if (hub > 0) == (dist(c) > dist(at)) {
+			at = c
+		}
+	}
+	return at
 }
 
 func (n *node) leaves(out []*node) []*node {
@@ -96,13 +123,59 @@ func (n *node) join(rooms []Rect, link func(a, b int)) {
 
 // placeRoom picks a room inside leaf l: one square in from its top and left
 // for the wall, two from its bottom and right for the wall and a square of
-// rock before the next leaf.
+// rock before the next leaf. Its size follows --fill, --aspect and --hub
+// (G8–G10); with none of them set it's uniformly random, as in v0.1.
 func placeRoom(rng *rand.Rand, l Rect, o Options) Rect {
 	maxW := min(o.MaxRoom, l.W-3)
 	maxH := min(o.MaxRoom, l.H-3)
-	w := o.MinRoom + rng.IntN(maxW-o.MinRoom+1)
-	h := o.MinRoom + rng.IntN(maxH-o.MinRoom+1)
+	target := o.target(l)
+	w := side(rng, o.MinRoom, maxW, target)
+	h := side(rng, o.MinRoom, maxH, target)
+	if r, ok := o.ratio(); ok {
+		// Height from width, within ±20% of the ratio; then width again if
+		// the height had to be clamped.
+		want := float64(w) / r * (0.8 + 0.4*rng.Float64())
+		h = clampInt(int(math.Round(want)), o.MinRoom, maxH)
+		w = clampInt(int(math.Round(float64(h)*r)), o.MinRoom, maxW)
+	}
 	x := l.X + 1 + rng.IntN(l.W-3-w+1)
 	y := l.Y + 1 + rng.IntN(l.H-3-h+1)
 	return Rect{x, y, w, h}
 }
+
+// side picks a room side from lo to hi: uniformly when target < 0, otherwise
+// near target (0 is lo, 1 is hi), give or take 15%.
+func side(rng *rand.Rand, lo, hi int, target float64) int {
+	if target < 0 {
+		return lo + rng.IntN(hi-lo+1)
+	}
+	f := clampFloat(target+(rng.Float64()-0.5)*0.3, 0, 1)
+	return lo + int(math.Round(f*float64(hi-lo)))
+}
+
+// target is how much of its area a room in leaf l fills (G8, G10), or -1 for
+// uniformly random sides.
+func (o Options) target(l Rect) float64 {
+	if o.Fill == 0 && o.Hub == 0 {
+		return -1
+	}
+	base := o.Fill
+	if base == 0 {
+		base = 0.5
+	}
+	if o.Hub == 0 {
+		return base
+	}
+	hx, hy := o.hubPoint()
+	cx, cy := float64(l.X)+float64(l.W)/2, float64(l.Y)+float64(l.H)/2
+	far := 0.0
+	for _, c := range [4][2]float64{{0, 0}, {float64(o.Width), 0}, {0, float64(o.Height)}, {float64(o.Width), float64(o.Height)}} {
+		far = max(far, math.Hypot(c[0]-hx, c[1]-hy))
+	}
+	closeness := 1 - math.Hypot(cx-hx, cy-hy)/far
+	return clampFloat(base+o.Hub*(closeness-0.5)*1.5, 0, 1)
+}
+
+func clampInt(v, lo, hi int) int { return max(lo, min(hi, v)) }
+
+func clampFloat(v, lo, hi float64) float64 { return max(lo, min(hi, v)) }

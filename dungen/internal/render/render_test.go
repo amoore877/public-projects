@@ -42,6 +42,9 @@ func golden(t *testing.T, name, got string) {
 
 func TestTextGolden(t *testing.T) {
 	golden(t, "seed42.txt", Text(gen(t, dungeon.Options{Seed: 42}), Style{Scale: 5}))
+	golden(t, "seed3-great-hall.txt", Text(gen(t, dungeon.Options{Seed: 3, Width: 70, Height: 30, Rooms: 9, Hub: 1, Fill: 0.6}), Style{Scale: 5}))
+	golden(t, "seed3-wide.txt", Text(gen(t, dungeon.Options{Seed: 3, Width: 70, Height: 24, Rooms: 8, Aspect: "wide"}), Style{Scale: 5}))
+	golden(t, "seed5-small.txt", Text(gen(t, dungeon.Options{Seed: 5, Size: "small", Rooms: 14}), Style{Scale: 5}))
 	golden(t, "seed7-squares.txt", Text(gen(t, dungeon.Options{Seed: 7, Width: 40, Height: 20, Rooms: 5}), Style{Depth: true}))
 }
 
