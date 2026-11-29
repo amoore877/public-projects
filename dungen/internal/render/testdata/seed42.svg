@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 686" width="960" height="686" font-family="Georgia, serif">
-<rect width="960" height="686" fill="#ffffff"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 700" width="960" height="700" font-family="Georgia, serif">
+<rect width="960" height="700" fill="#ffffff"/>
 <rect width="960" height="480" fill="#3d6fb6"/>
 <g fill="#ffffff" stroke="#b9cde8" stroke-width="1">
 <rect x="16" y="16" width="16" height="16"/>
@@ -403,5 +403,6 @@
 <text x="8" y="626">7. 15×45 ft · entrance · N → 3, 6 · S → outside: ________________</text>
 <text x="8" y="644">8. 25×20 ft · N → 1, 5: ________________</text>
 </g>
-<text x="8" y="666" fill="#777777" font-size="10" font-family="Menlo, monospace">dungen --seed 42 --width 60 --height 30 --rooms 8 --loops 2 --min 3 --max 10 --fill 0 --aspect any --hub 0 --hub-from center --winding 0.2 --merge 0.8 --deadends 0 --shortcuts 0 --service 0 --entrance edge --scale 5</text>
+<text x="8" y="666" fill="#777777" font-size="10" font-family="Menlo, monospace">dungen --seed 42 --width 60 --height 30 --rooms 8 --loops 2 --min 3 --max 10 --fill 0 --aspect any --hub 0 --hub-from center --winding 0.2 --merge 0.8</text>
+<text x="8" y="680" fill="#777777" font-size="10" font-family="Menlo, monospace">--deadends 0 --shortcuts 0 --service 0 --entrance edge --scale 5</text>
 </svg>

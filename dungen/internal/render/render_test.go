@@ -117,7 +117,7 @@ func TestSVG(t *testing.T) {
 			texts++
 		}
 	}
-	if want := 2*len(d.Rooms) + 3; texts != want {
+	if want := 2*len(d.Rooms) + 2 + len(wrapWords(d.Command(5), (d.W*cell-16)/6)); texts != want {
 		t.Errorf("%d text elements, want %d (numbers, E, header, key, command)", texts, want)
 	}
 	if !strings.Contains(out, "1 square = 5 ft") || strings.Contains(SVG(d, Style{}), "square =") {
@@ -139,6 +139,19 @@ func TestHiddenPassagesDrawn(t *testing.T) {
 	for _, want := range []string{tunnelFill, serviceFill, "stroke-dasharray"} {
 		if !strings.Contains(svg, want) {
 			t.Errorf("SVG lacks %s", want)
+		}
+	}
+}
+
+func TestWrapWords(t *testing.T) {
+	got := wrapWords("dungen --seed 42 --width 60 --rooms 8", 20)
+	want := []string{"dungen --seed 42", "--width 60 --rooms 8"}
+	if strings.Join(got, "|") != strings.Join(want, "|") {
+		t.Errorf("%q", got)
+	}
+	for _, line := range wrapWords(gen(t, dungeon.Options{Seed: 1, Width: 20, Height: 12, Rooms: 2}).Command(5), 50) {
+		if len(line) > 50 {
+			t.Errorf("line too long: %q", line)
 		}
 	}
 }

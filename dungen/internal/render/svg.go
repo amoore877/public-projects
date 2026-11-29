@@ -26,7 +26,8 @@ const (
 func SVG(d *dungeon.Dungeon, st Style) string {
 	key := Key(d, st)
 	w, mapH := d.W*cell, d.H*cell
-	h := mapH + keyLine*(len(key)+3) + cell/2
+	cmd := wrapWords(d.Command(st.Scale), (w-16)/6) // 10px monospace is about 6px a character
+	h := mapH + keyLine*(len(key)+2) + 14*len(cmd) + cell/2 + 4
 	var b strings.Builder
 	fmt.Fprintf(&b, `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 %d %d" width="%d" height="%d" font-family="Georgia, serif">`+"\n", w, h, w, h)
 	fmt.Fprintf(&b, `<rect width="%d" height="%d" fill="#ffffff"/>`+"\n", w, h)
@@ -107,7 +108,34 @@ func SVG(d *dungeon.Dungeon, st Style) string {
 		fmt.Fprintf(&b, `<text x="8" y="%d">%s</text>`+"\n", y, html.EscapeString(line))
 	}
 	b.WriteString("</g>\n")
-	fmt.Fprintf(&b, `<text x="8" y="%d" fill="#777777" font-size="10" font-family="Menlo, monospace">%s</text>`+"\n", y+keyLine+4, html.EscapeString(d.Command(st.Scale)))
+	for i, line := range cmd {
+		fmt.Fprintf(&b, `<text x="8" y="%d" fill="#777777" font-size="10" font-family="Menlo, monospace">%s</text>`+"\n", y+keyLine+4+14*i, html.EscapeString(line))
+	}
 	b.WriteString("</svg>\n")
 	return b.String()
+}
+
+// wrapWords splits s at spaces into lines of at most width characters,
+// keeping each flag with its value.
+func wrapWords(s string, width int) []string {
+	words := strings.Fields(s)
+	var lines []string
+	line := ""
+	for i := 0; i < len(words); i++ {
+		w := words[i]
+		if strings.HasPrefix(w, "--") && i+1 < len(words) && !strings.HasPrefix(words[i+1], "--") {
+			w += " " + words[i+1]
+			i++
+		}
+		switch {
+		case line == "":
+			line = w
+		case len(line)+1+len(w) <= width:
+			line += " " + w
+		default:
+			lines = append(lines, line)
+			line = w
+		}
+	}
+	return append(lines, line)
 }
