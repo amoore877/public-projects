@@ -96,3 +96,18 @@ func TestSaveAndOpen(t *testing.T) {
 		t.Error("saved into a missing directory")
 	}
 }
+
+func TestApplyAll(t *testing.T) {
+	s := newSession(t)
+	made, refused := s.ApplyAll([]dungeon.Edit{{Op: "note", Room: 1, Note: "a"}, {Op: "note", Room: 99}, {Op: "note", Room: 2, Note: "b"}})
+	if made != 2 || len(refused) != 1 || !s.CanUndo() {
+		t.Fatalf("made %d, refused %v", made, refused)
+	}
+	s.Undo()
+	if s.Map.Rooms[0].Note != "" || s.Map.Rooms[1].Note != "" || s.CanUndo() {
+		t.Error("a batch should undo in one step")
+	}
+	if made, _ := s.ApplyAll([]dungeon.Edit{{Op: "note", Room: 99}}); made != 0 || s.CanUndo() {
+		t.Error("an all-refused batch made an undo step")
+	}
+}

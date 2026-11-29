@@ -30,18 +30,30 @@ header {
 }
 header h1 { font-size: 16px; margin: 0; }
 header .sub { color: var(--muted); font-size: 13px; }
-header .tools { margin-left: auto; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-button, .btn {
+.tools { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+header .tools { margin-left: auto; }
+button, .btn, select {
   font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line);
   border-radius: 6px; padding: 4px 10px; cursor: pointer; text-decoration: none;
 }
 button:disabled { opacity: 0.4; cursor: default; }
 button:not(:disabled):hover, .btn:hover { border-color: var(--accent); }
+button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
 #status { color: var(--muted); font-size: 13px; min-width: 9em; }
 #status.error { color: var(--error); }
+#toolbar {
+  display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center;
+  padding: 8px 16px; border-bottom: 1px solid var(--line); background: var(--panel);
+}
+#toolbar .hint { color: var(--muted); font-size: 13px; }
+#where { margin-left: auto; color: var(--muted); font: 12px ui-monospace, Menlo, monospace; min-width: 10em; text-align: right; }
+.swatch { display: inline-flex; align-items: center; gap: 6px; padding: 3px 8px; font-size: 13px; }
+.swatch i { width: 14px; height: 14px; border-radius: 3px; border: 1px solid #0006; display: inline-block; }
 main { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 400px; min-height: 0; }
-#map { overflow: auto; padding: 16px; }
-#map svg { width: 100%; height: auto; display: block; cursor: crosshair; border-radius: 4px; }
+#map { overflow: auto; padding: 16px; touch-action: none; }
+#map svg { width: 100%; height: auto; display: block; border-radius: 4px; user-select: none; }
+#map.select svg { cursor: pointer; }
+#map.paint svg, #map.room svg, #map.area svg, #map.way svg { cursor: crosshair; }
 aside { border-left: 1px solid var(--line); background: var(--panel); overflow: auto; padding: 12px 16px 24px; }
 aside h2 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); margin: 16px 0 8px; }
 .room { border: 1px solid transparent; border-radius: 8px; padding: 8px; margin: 0 -8px 4px; }
@@ -54,8 +66,13 @@ aside h2 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.04em; c
   border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px;
 }
 .room textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+.room .acts { display: none; gap: 6px; margin-top: 6px; }
+.room.sel .acts { display: flex; }
+.room .acts button { font-size: 12px; padding: 2px 8px; }
 ul.lines { list-style: none; padding: 0; margin: 0; font-size: 13px; }
-ul.lines li { padding: 2px 0; }
+ul.lines li { padding: 2px 0; display: flex; gap: 6px; align-items: baseline; }
+ul.lines li span { flex: 1; }
+ul.lines button { font-size: 11px; padding: 0 6px; }
 #cmd { font: 11px/1.4 ui-monospace, Menlo, monospace; color: var(--muted); word-break: break-all; }
 @media (max-width: 800px) {
   main { grid-template-columns: 1fr; }
@@ -77,6 +94,18 @@ ul.lines li { padding: 2px 0; }
     <a class="btn" href="/export.svg">Export SVG</a>
   </div>
 </header>
+<div id="toolbar">
+  <div class="tools" id="toolbtns">
+    <button data-tool="select" title="Select a room (V)">Select</button>
+    <button data-tool="paint" title="Paint squares (P)">Paint</button>
+    <button data-tool="room" title="Draw a room (R)">Room</button>
+    <button data-tool="area" title="Re-roll the rooms in an area (A)">Re-roll area</button>
+    <button data-tool="way" title="Add or move a way (W)">Way</button>
+  </div>
+  <div class="tools" id="opts"></div>
+  <span class="hint" id="hint"></span>
+  <span id="where"></span>
+</div>
 <main>
   <div id="map"></div>
   <aside>
@@ -90,9 +119,24 @@ ul.lines li { padding: 2px 0; }
 </main>
 <script>
 "use strict";
-let state = null;
-let selected = 0;
+const SVGNS = "http://www.w3.org/2000/svg";
+const CELLS = [
+  ["floor", "#ffffff"], ["rock", "#3d6fb6"], ["corridor", "#ffffff"], ["door", "#8a5a2b"],
+  ["wall", "#14284b"], ["tunnel", "#c9c9c9"], ["secret-door", "#9a9a9a"],
+  ["service", "#efe3c4"], ["service-door", "#c9b78a"],
+];
+const WAY_KINDS = ["stairs-down", "stairs-up", "ladder", "shaft", "trapdoor", "teleport-out"];
+const HINTS = {
+  select: "Click a room to write its note, re-roll it or delete it.",
+  paint: "Click or drag to paint. Room floors take floor or rock (a pillar); walls take wall or doors.",
+  room: "Drag out the new room's floor.",
+  area: "Drag around rooms to replace them with new ones.",
+  way: "Click floor to add a way; drag a way to move it.",
+};
+let state = null, selected = 0, tool = "select", cell = "corridor", wayKind = "stairs-down";
+let drag = null;
 const $ = (id) => document.getElementById(id);
+const seed = () => Math.floor(Math.random() * 2 ** 32);
 
 function setStatus(text, error) {
   $("status").textContent = text;
@@ -110,15 +154,20 @@ async function call(path, body) {
     const st = await res.json();
     if (st.rooms) show(st);
     if (st.error) setStatus(st.error, true);
+    else if (st.skipped) setStatus("Saved; " + st.skipped, true);
     else setStatus("All changes saved");
+    return !st.error;
   } catch (e) {
     setStatus("Couldn't reach dungen serve: " + e.message, true);
+    return false;
   }
 }
+const edit = (e) => call("/api/edit", e);
 
 function show(st) {
   const rebuild = !state || state.rooms.length !== st.rooms.length;
   state = st;
+  if (selected > st.rooms.length) selected = 0;
   $("file").textContent = st.file;
   $("head").textContent = st.header;
   document.title = st.file + " · dungen";
@@ -126,7 +175,7 @@ function show(st) {
   $("redo").disabled = !st.canRedo;
   $("map").innerHTML = st.svg;
   $("cmd").textContent = st.command;
-  lines("ways", st.ways);
+  showWays(st);
   lines("net", st.network);
   if (rebuild) buildRooms();
   st.rooms.forEach((r, i) => {
@@ -134,8 +183,30 @@ function show(st) {
     el.querySelector(".info").replaceChildren(boldNum(r.num), document.createTextNode(r.info));
     const ta = el.querySelector("textarea");
     if (document.activeElement !== ta) ta.value = r.note;
+    ta.placeholder = "What's in room " + r.num + "?";
+    el.querySelector(".reroll").disabled = st.saffron;
+    el.querySelector(".del").disabled = r.num === st.entrance;
   });
   highlight();
+}
+
+function showWays(st) {
+  $("ways-box").hidden = !st.ways || st.ways.length === 0;
+  $("ways").replaceChildren(...(st.ways || []).map((t, i) => {
+    const li = document.createElement("li");
+    const span = document.createElement("span");
+    span.textContent = t;
+    li.append(span);
+    const w = st.wayList[i];
+    if (w && !w.main) {
+      const b = document.createElement("button");
+      b.textContent = "×";
+      b.title = "Delete way " + w.label;
+      b.addEventListener("click", () => edit({ op: "delete-way", label: w.label }));
+      li.append(b);
+    }
+    return li;
+  }));
 }
 
 function lines(id, items) {
@@ -161,17 +232,25 @@ function buildRooms() {
     info.className = "info";
     const ta = document.createElement("textarea");
     ta.rows = 1;
-    ta.placeholder = "What's in room " + r.num + "?";
     ta.setAttribute("aria-label", "Note for room " + r.num);
     ta.addEventListener("focus", () => select(i + 1, false));
-    ta.addEventListener("change", () => {
-      call("/api/edit", { op: "note", room: state.rooms[i].num, note: ta.value });
-    });
+    ta.addEventListener("change", () => edit({ op: "note", room: i + 1, note: ta.value }));
     ta.addEventListener("keydown", (e) => {
       if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); ta.blur(); }
     });
-    el.append(info, ta);
-    el.addEventListener("click", (e) => { if (e.target !== ta) select(i + 1, true); });
+    const acts = document.createElement("div");
+    acts.className = "acts";
+    const reroll = document.createElement("button");
+    reroll.className = "reroll";
+    reroll.textContent = "Re-roll corridors";
+    reroll.addEventListener("click", () => edit({ op: "reroll-room", room: i + 1, seed: seed() }));
+    const del = document.createElement("button");
+    del.className = "del";
+    del.textContent = "Delete room";
+    del.addEventListener("click", () => { selected = 0; edit({ op: "delete-room", room: i + 1 }); });
+    acts.append(reroll, del);
+    el.append(info, ta, acts);
+    el.addEventListener("click", (e) => { if (e.target === el || e.target.closest(".info")) select(i + 1, true); });
     return el;
   }));
 }
@@ -185,46 +264,199 @@ function select(num, focus) {
   if (focus) el.querySelector("textarea").focus();
 }
 
-function highlight() {
-  [...$("rooms").children].forEach((el, i) => el.classList.toggle("sel", i + 1 === selected));
-  const svg = $("map").querySelector("svg");
-  const r = state && state.rooms[selected - 1];
-  if (!svg || !r) return;
+function svg() { return $("map").querySelector("svg"); }
+
+function overlay(id, x, y, w, h, attrs) {
+  const s = svg();
+  if (!s) return;
+  let r = s.querySelector("#" + id);
+  if (!r) {
+    r = document.createElementNS(SVGNS, "rect");
+    r.id = id;
+    s.append(r);
+  }
   const c = state.cell;
-  const rect = document.createElementNS("http://www.w3.org/2000/svg", "rect");
-  rect.setAttribute("x", (r.x - 1) * c);
-  rect.setAttribute("y", (r.y - 1) * c);
-  rect.setAttribute("width", (r.w + 2) * c);
-  rect.setAttribute("height", (r.h + 2) * c);
-  rect.setAttribute("fill", "none");
-  rect.setAttribute("stroke", "#f0955a");
-  rect.setAttribute("stroke-width", "4");
-  rect.setAttribute("rx", "4");
-  rect.id = "sel";
-  const old = svg.querySelector("#sel");
-  if (old) old.remove();
-  svg.append(rect);
+  r.setAttribute("x", x * c);
+  r.setAttribute("y", y * c);
+  r.setAttribute("width", w * c);
+  r.setAttribute("height", h * c);
+  for (const [k, v] of Object.entries(attrs)) r.setAttribute(k, v);
 }
 
-$("map").addEventListener("click", (e) => {
-  const svg = $("map").querySelector("svg");
-  if (!svg || !state) return;
-  const box = svg.getBoundingClientRect();
+function clearOverlay(id) {
+  const s = svg();
+  const r = s && s.querySelector("#" + id);
+  if (r) r.remove();
+}
+
+function highlight() {
+  [...$("rooms").children].forEach((el, i) => el.classList.toggle("sel", i + 1 === selected));
+  const r = state && state.rooms[selected - 1];
+  if (!r) { clearOverlay("sel"); return; }
+  overlay("sel", r.x - 1, r.y - 1, r.w + 2, r.h + 2, { fill: "none", stroke: "#f0955a", "stroke-width": 4, rx: 4 });
+}
+
+function squareAt(e) {
+  const s = svg();
+  if (!s || !state) return null;
+  const box = s.getBoundingClientRect();
   const x = Math.floor((e.clientX - box.left) / box.width * state.w);
   const y = Math.floor((e.clientY - box.top) / box.height * state.h);
-  const room = state.rooms.find((r) => x >= r.x - 1 && x <= r.x + r.w && y >= r.y - 1 && y <= r.y + r.h);
-  if (room) select(room.num, true);
+  if (x < 0 || y < 0 || x >= state.w || y >= state.h) return null;
+  return [x, y];
+}
+
+function roomAt([x, y], walls) {
+  const p = walls ? 1 : 0;
+  return state.rooms.find((r) => x >= r.x - p && x < r.x + r.w + p && y >= r.y - p && y < r.y + r.h + p);
+}
+
+function wayAt([x, y]) {
+  return state.wayList.find((w) => w.kind && w.kind !== "edge" && w.squares.some((q) => q[0] === x && q[1] === y));
+}
+
+// Squares on a straight line from a to b, so a fast drag leaves no gaps.
+function line(a, b) {
+  const out = [];
+  const n = Math.max(Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1]));
+  for (let i = 0; i <= n; i++) {
+    const t = n ? i / n : 0;
+    out.push([Math.round(a[0] + (b[0] - a[0]) * t), Math.round(a[1] + (b[1] - a[1]) * t)]);
+  }
+  return out;
+}
+
+function box(a, b) {
+  return { x: Math.min(a[0], b[0]), y: Math.min(a[1], b[1]), w: Math.abs(a[0] - b[0]) + 1, h: Math.abs(a[1] - b[1]) + 1 };
+}
+
+function paintSquare(q) {
+  const k = q[0] + "," + q[1];
+  if (drag.squares.has(k)) return;
+  drag.squares.set(k, q);
+  const colour = CELLS.find((c) => c[0] === cell)[1];
+  const r = document.createElementNS(SVGNS, "rect");
+  r.setAttribute("class", "stroke");
+  r.setAttribute("x", q[0] * state.cell);
+  r.setAttribute("y", q[1] * state.cell);
+  r.setAttribute("width", state.cell);
+  r.setAttribute("height", state.cell);
+  r.setAttribute("fill", colour);
+  r.setAttribute("stroke", "#f0955a");
+  svg().append(r);
+}
+
+const map = $("map");
+map.addEventListener("pointerdown", (e) => {
+  const q = squareAt(e);
+  if (!q || e.button !== 0) return;
+  e.preventDefault();
+  map.setPointerCapture(e.pointerId);
+  if (tool === "select") {
+    const r = roomAt(q, true);
+    if (r) select(r.num, true);
+    return;
+  }
+  drag = { start: q, last: q, squares: new Map(), way: tool === "way" ? wayAt(q) : null };
+  if (tool === "paint") paintSquare(q);
+  move(q);
 });
 
+map.addEventListener("pointermove", (e) => {
+  const q = squareAt(e);
+  if (!q) { $("where").textContent = ""; return; }
+  const r = roomAt(q, true);
+  $("where").textContent = q[0] + ", " + q[1] + (r ? " · room " + r.num : "");
+  if (drag) move(q);
+});
+
+function move(q) {
+  if (tool === "paint") {
+    line(drag.last, q).forEach(paintSquare);
+  } else if (tool === "room" || tool === "area") {
+    const b = box(drag.start, q);
+    if (tool === "room") overlay("drag", b.x - 1, b.y - 1, b.w + 2, b.h + 2, { fill: "#14284b55", stroke: "#f0955a", "stroke-width": 3 });
+    overlay(tool === "room" ? "drag2" : "drag", b.x, b.y, b.w, b.h, { fill: tool === "room" ? "#ffffffcc" : "#f0955a33", stroke: "#f0955a", "stroke-width": 2, "stroke-dasharray": tool === "area" ? "6 4" : "" });
+  } else if (tool === "way" && drag.way) {
+    overlay("drag", q[0], q[1], 1, 1, { fill: "#6a3d9a66", stroke: "#6a3d9a", "stroke-width": 2 });
+  }
+  drag.last = q;
+}
+
+map.addEventListener("pointerup", async () => {
+  if (!drag) return;
+  const d = drag;
+  drag = null;
+  const b = box(d.start, d.last);
+  if (tool === "paint") {
+    const edits = [...d.squares.values()].map(([x, y]) => ({ op: "paint", x, y, cell }));
+    await call("/api/edits", { edits });
+  } else if (tool === "room") {
+    await edit({ op: "add-room", x: b.x, y: b.y, w: b.w, h: b.h });
+  } else if (tool === "area") {
+    await edit({ op: "reroll-area", x: b.x, y: b.y, w: b.w, h: b.h, seed: seed() });
+  } else if (tool === "way") {
+    const [x, y] = d.last;
+    if (d.way) {
+      if (x !== d.start[0] || y !== d.start[1]) await edit({ op: "move-way", label: d.way.label, x, y });
+    } else {
+      await edit({ op: "add-way", kind: wayKind, x, y });
+    }
+  }
+  clearDrag();
+});
+
+function clearDrag() {
+  const s = svg();
+  if (!s) return;
+  s.querySelectorAll(".stroke, #drag, #drag2").forEach((r) => r.remove());
+}
+
+function setTool(t) {
+  tool = t;
+  drag = null;
+  clearDrag();
+  map.className = t;
+  document.querySelectorAll("#toolbtns button").forEach((b) => b.classList.toggle("on", b.dataset.tool === t));
+  $("hint").textContent = HINTS[t];
+  const opts = $("opts");
+  opts.replaceChildren();
+  if (t === "paint") {
+    for (const [name, colour] of CELLS) {
+      const b = document.createElement("button");
+      b.className = "swatch" + (name === cell ? " on" : "");
+      const i = document.createElement("i");
+      i.style.background = colour;
+      b.append(i, document.createTextNode(name));
+      b.addEventListener("click", () => { cell = name; setTool("paint"); });
+      opts.append(b);
+    }
+  } else if (t === "way") {
+    const s = document.createElement("select");
+    s.setAttribute("aria-label", "Kind of way to add");
+    for (const k of WAY_KINDS) s.append(new Option(k.replace("-", " "), k, false, k === wayKind));
+    s.addEventListener("change", () => { wayKind = s.value; });
+    opts.append(s);
+  }
+}
+
+document.querySelectorAll("#toolbtns button").forEach((b) => b.addEventListener("click", () => setTool(b.dataset.tool)));
 $("undo").addEventListener("click", () => call("/api/undo"));
 $("redo").addEventListener("click", () => call("/api/redo"));
 document.addEventListener("keydown", (e) => {
-  if (!(e.metaKey || e.ctrlKey) || /^(TEXTAREA|INPUT)$/.test(e.target.tagName)) return;
+  if (/^(TEXTAREA|INPUT|SELECT)$/.test(e.target.tagName)) return;
   const k = e.key.toLowerCase();
-  if (k === "z" && !e.shiftKey) { e.preventDefault(); if (state && state.canUndo) call("/api/undo"); }
-  if ((k === "z" && e.shiftKey) || k === "y") { e.preventDefault(); if (state && state.canRedo) call("/api/redo"); }
+  if (e.key === "Escape" && drag) { drag = null; clearDrag(); return; }
+  if (e.metaKey || e.ctrlKey) {
+    if (k === "z" && !e.shiftKey) { e.preventDefault(); if (state && state.canUndo) call("/api/undo"); }
+    if ((k === "z" && e.shiftKey) || k === "y") { e.preventDefault(); if (state && state.canRedo) call("/api/redo"); }
+    return;
+  }
+  const keys = { v: "select", p: "paint", r: "room", a: "area", w: "way" };
+  if (keys[k]) setTool(keys[k]);
 });
 
+setTool("select");
 fetch("/api/map").then((r) => r.json()).then((st) => {
   show(st);
   setStatus(st.edits ? st.edits + " edits saved" : "No edits yet");

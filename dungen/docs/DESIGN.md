@@ -240,7 +240,19 @@ The editor comes in two forms over one shared core (G20): a local web page first
       - A note is saved on Enter or when you leave the box. Shift+Enter starts a new line.
       - Undo and redo are buttons, ⌘Z and ⇧⌘Z (Ctrl on other systems) outside a text box.
       - The page follows the system's light or dark theme.
-    - **Not yet.** Painting, rooms, ways and re-rolls in the page come in milestone 13; the API already takes them.
+  - **As built (milestone 13: painting and regenerating).**
+    - **The toolbar** has five tools, with keys:
+      - Select (V): click a room to write its note.
+      - Paint (P): click or drag to paint with a palette of the nine square kinds.
+      - Room (R): drag out a new room's floor, shown with its walls while you drag.
+      - Re-roll area (A): drag a box around rooms to replace them.
+      - Way (W): click floor to add a way of the kind picked, or drag an existing way to move it.
+    - **Room actions.** A selected room's key entry has "Re-roll corridors" and "Delete room". Delete is off for the entrance, and re-roll is off for saffron-city. Each way in the list (except the entrance) has a × to delete it.
+    - **Seeds.** Re-rolls use a fresh random seed each time, recorded in the edit list so the file can be rebuilt.
+    - **Strokes.** A paint stroke is sent as one batch (`POST /api/edits`) and undoes in one step (`Session.ApplyAll`). Squares the rules refuse are skipped, and the status line says how many and why. A fast drag fills the gaps between squares.
+    - **Status.** The toolbar shows the square and room under the pointer. Escape cancels a drag.
+    - **A bug the browser check found.** Main corridors could be dug along secret and servants' passages, as if they were open floor. Generation never hit this, since it digs hidden passages last, but a re-roll digs after them. Re-rolling a room joined to another only through a servants' passage left that room unreachable. Main corridors now can't enter hidden passages or their doors. A re-roll or area re-roll that can't dig a corridor it needs is refused, and the map is left unchanged. A test re-rolls every room of 30 maps with hidden passages and checks that every room stays reachable; it fails without the fix.
+    - **Ways in replaced rooms.** Deleting a room, or re-rolling an area, removes the ways in those rooms, as `delete-room` does.
 - **G18. Terminal editor second, `dungen edit map.json`**, using Bubble Tea like dm-combat-tracker, but as its own dependency (the repo's isolation rule). It edits the same JSON through G20, and saving is atomic.
   - **Viewing:** scroll the map with a cursor; the side panel shows the room and door under it.
   - **Key notes:** `enter` on a room edits its key text, which is saved and printed in the key instead of the blank.
@@ -266,7 +278,7 @@ The editor comes in two forms over one shared core (G20): a local web page first
 | 10. ✅ Presets | G19 | `crypt`, `warren`, `palace`, `keep`; then plan more. |
 | 11. ✅ Edit core | G20 | Operations, undo, saved edit list; no UI. |
 | 12. ✅ Web editor: view and notes | G21 | `dungen serve`, localhost only; key notes, export. |
-| 13. Web editor: painting and regenerating | G21 | Mouse painting, rooms, re-roll. |
+| 13. ✅ Web editor: painting and regenerating | G21 | Mouse painting, rooms, re-roll. |
 | 14. Terminal editor | G18 | Same operations from the terminal. |
 
 ## Settled questions

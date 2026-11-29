@@ -317,3 +317,40 @@ func TestReplay(t *testing.T) {
 		t.Error("bad options replayed")
 	}
 }
+
+// Re-rolling on a map with secret and servants' passages never routes the
+// main network through them: every room stays reachable, or the re-roll is
+// refused and nothing changes. (A re-roll once joined a room only through a
+// servants' passage, which depth doesn't follow.)
+func TestRerollBesideHiddenPassages(t *testing.T) {
+	made, refused := 0, 0
+	for seed := range uint64(30) {
+		base := gen(t, Options{Seed: seed, Rooms: 14, Width: 80, Height: 34, Shortcuts: 2, Service: 0.8})
+		for n := 1; n <= len(base.Rooms); n++ {
+			d := base.Clone()
+			if err := d.Apply(Edit{Op: "reroll-room", Room: n, Seed: seed*100 + uint64(n)}); err != nil {
+				if !strings.Contains(err.Error(), "no way to dig") || !reflect.DeepEqual(d, base) {
+					t.Fatalf("seed %d room %d: %v", seed, n, err)
+				}
+				refused++
+				continue
+			}
+			made++
+			reachable(t, d, "reroll-room beside hidden passages")
+		}
+	}
+	if made < 10*refused {
+		t.Errorf("%d re-rolls made, %d refused", made, refused)
+	}
+	// The palace map from the browser check: room 9 lost its corridor.
+	d, err := Generate(Options{Seed: 4, Symmetry: "mirror-x", Rooms: 11, Width: 71, Height: 40, Hub: 1, Fill: 0.6, Winding: Float(0), Service: 0.5})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for n := range d.Rooms {
+		c := d.Clone()
+		if c.Apply(Edit{Op: "reroll-room", Room: n + 1, Seed: 1234}) == nil {
+			reachable(t, c, "palace reroll")
+		}
+	}
+}

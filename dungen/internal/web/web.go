@@ -32,6 +32,15 @@ type Server struct {
 // New makes a server for the session.
 func New(s *edit.Session) *Server { return &Server{s: s} }
 
+// Way is one way as the page needs it, to pick it up and move it.
+type Way struct {
+	Label   string   `json:"label"`
+	Kind    string   `json:"kind"`
+	Room    int      `json:"room"`
+	Squares [][2]int `json:"squares"`
+	Main    bool     `json:"main,omitempty"`
+}
+
 // Room is one room as the page shows it.
 type Room struct {
 	Num  int    `json:"num"`
@@ -45,20 +54,25 @@ type Room struct {
 
 // State is everything the page shows.
 type State struct {
-	File    string   `json:"file"`
-	Header  string   `json:"header"`
-	Command string   `json:"command"`
-	W       int      `json:"w"`
-	H       int      `json:"h"`
-	Cell    int      `json:"cell"` // SVG pixels a square
-	SVG     string   `json:"svg"`
-	Rooms   []Room   `json:"rooms"`
-	Ways    []string `json:"ways,omitempty"`
-	Network []string `json:"network,omitempty"`
-	Edits   int      `json:"edits"`
-	CanUndo bool     `json:"canUndo"`
-	CanRedo bool     `json:"canRedo"`
-	Error   string   `json:"error,omitempty"`
+	File     string   `json:"file"`
+	Header   string   `json:"header"`
+	Command  string   `json:"command"`
+	W        int      `json:"w"`
+	H        int      `json:"h"`
+	Cell     int      `json:"cell"` // SVG pixels a square
+	SVG      string   `json:"svg"`
+	Rooms    []Room   `json:"rooms"`
+	Ways     []string `json:"ways,omitempty"`
+	WayList  []Way    `json:"wayList"`
+	Saffron  bool     `json:"saffron,omitempty"` // no corridors to re-roll
+	Entrance int      `json:"entrance"`          // the entrance's room number
+	Network  []string `json:"network,omitempty"`
+	Edits    int      `json:"edits"`
+	CanUndo  bool     `json:"canUndo"`
+	CanRedo  bool     `json:"canRedo"`
+	Error    string   `json:"error,omitempty"`
+	Made     int      `json:"made,omitempty"`    // edits made from a batch
+	Skipped  string   `json:"skipped,omitempty"` // why some of a batch weren't
 }
 
 func (srv *Server) state() State {
@@ -80,6 +94,11 @@ func (srv *Server) state() State {
 		info = info[strings.Index(info, ". ")+2 : strings.LastIndex(info, ": ")]
 		out.Rooms = append(out.Rooms, Room{Num: r.Num, X: r.X, Y: r.Y, W: r.W, H: r.H, Info: info, Note: r.Note})
 	}
+	out.WayList = []Way{}
+	for _, w := range d.Ways {
+		out.WayList = append(out.WayList, Way{Label: w.Label, Kind: w.Kind, Room: w.Room, Squares: w.Squares, Main: w.Main})
+	}
+	out.Saffron, out.Entrance = d.Opts.IsSaffron(), d.Entrance+1
 	if render.ShowWays(d) {
 		out.Ways = render.Ways(d)
 	}
@@ -134,7 +153,25 @@ func (srv *Server) post(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var err error
+	made, skipped := 0, ""
 	switch r.URL.Path {
+	case "/api/edits":
+		var batch struct {
+			Edits []dungeon.Edit `json:"edits"`
+		}
+		dec := json.NewDecoder(io.LimitReader(r.Body, 1<<20))
+		dec.DisallowUnknownFields()
+		if err = dec.Decode(&batch); err != nil {
+			err = fmt.Errorf("bad edits: %v", err)
+			break
+		}
+		var refused []error
+		made, refused = srv.s.ApplyAll(batch.Edits)
+		if made == 0 && len(refused) > 0 {
+			err = refused[0]
+		} else if len(refused) > 0 {
+			skipped = fmt.Sprintf("%d of %d skipped: %v", len(refused), len(batch.Edits), refused[0])
+		}
 	case "/api/edit":
 		var e dungeon.Edit
 		dec := json.NewDecoder(io.LimitReader(r.Body, 64<<10))
@@ -164,7 +201,9 @@ func (srv *Server) post(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusInternalServerError, st)
 		return
 	}
-	writeJSON(w, http.StatusOK, srv.state())
+	st := srv.state()
+	st.Made, st.Skipped = made, skipped
+	writeJSON(w, http.StatusOK, st)
 }
 
 func (srv *Server) export(w http.ResponseWriter, format string) {

@@ -385,7 +385,9 @@ func (d *Dungeon) rerollRoom(n int, seed uint64) error {
 		targets[d.nearestRoom(d.Rooms[i].Rect, map[int]bool{i: true})] = true
 	}
 	for _, t := range slices.Sorted(mapsKeys(targets)) {
-		d.dig(rng, d.rects[i], d.rects[t])
+		if !d.dig(rng, d.rects[i], d.rects[t]) {
+			return fmt.Errorf("no way to dig a corridor from room %d to room %d", n, t+1)
+		}
 	}
 	return nil
 }
@@ -517,7 +519,8 @@ func (d *Dungeon) rerollArea(area Rect, seed uint64) error {
 		d.Rooms = append(d.Rooms, Room{Rect: r})
 		d.rects = append(d.rects, r)
 	}
-	root.join(rects, func(a, b int) { d.dig(rng, rects[a], rects[b]) })
+	dug := true
+	root.join(rects, func(a, b int) { dug = d.dig(rng, rects[a], rects[b]) && dug })
 	if len(targets) == 0 && first > 0 {
 		targets = append(targets, d.Rooms[d.nearestRoom(rects[0], rangeSet(first, len(d.Rooms)))].Rect)
 	}
@@ -530,7 +533,10 @@ func (d *Dungeon) rerollArea(area Rect, seed uint64) error {
 				best, bestD = k, dist
 			}
 		}
-		d.dig(rng, rects[best], t)
+		dug = d.dig(rng, rects[best], t) && dug
+	}
+	if !dug {
+		return fmt.Errorf("no way to dig every corridor the new rooms need")
 	}
 	d.renumber()
 	return nil

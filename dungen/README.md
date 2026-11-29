@@ -182,12 +182,19 @@ go run ./cmd/dungen serve palace.json     # then open http://127.0.0.1:8077/
 `dungen serve` opens a saved map in a local web editor. It answers only on
 127.0.0.1, and every change is saved to the file at once.
 
-- Click a room on the map to write its note.
-- Undo and redo work as buttons or with ⌘Z and ⇧⌘Z.
+- **Select** (V): click a room to write its note. Its entry in the key can
+  re-roll its corridors or delete it.
+- **Paint** (P): drag to paint floor, rock (a pillar on a room's floor),
+  corridor, doors, walls, or secret and servants' passages.
+- **Room** (R): drag out a new room.
+- **Re-roll area** (A): drag around rooms to replace them with new ones.
+- **Way** (W): click floor to add stairs, a ladder, a shaft, a trapdoor or a
+  teleport; drag one to move it; delete one from the list with ×.
+- Undo and redo work as buttons or with ⌘Z and ⇧⌘Z. A paint stroke undoes in
+  one step.
 - Export the map as text or SVG.
 
-`--port N` picks the port (default 8077). Painting and room editing in the
-page are next; a terminal editor is planned after that.
+`--port N` picks the port (default 8077). A terminal editor is planned next.
 
 Both editors share an editing core, `internal/edit`. Its operations:
 

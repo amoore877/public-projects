@@ -49,13 +49,36 @@ func (s *Session) Apply(e dungeon.Edit) error {
 	if err := s.Map.Apply(e); err != nil {
 		return err
 	}
+	s.push(before)
+	return nil
+}
+
+// push keeps a map for undo and clears redo.
+func (s *Session) push(before *dungeon.Dungeon) {
 	s.undo = append(s.undo, before)
 	if len(s.undo) > MaxUndo {
 		s.undo = s.undo[1:]
 	}
 	s.redo = nil
 	s.dirty = true
-	return nil
+}
+
+// ApplyAll makes several edits as one undo step, such as a stroke of
+// painted squares. Edits that are refused are skipped, and their errors
+// returned; if none is made, nothing changes.
+func (s *Session) ApplyAll(es []dungeon.Edit) (made int, refused []error) {
+	before := s.Map.Clone()
+	for _, e := range es {
+		if err := s.Map.Apply(e); err != nil {
+			refused = append(refused, err)
+			continue
+		}
+		made++
+	}
+	if made > 0 {
+		s.push(before)
+	}
+	return made, refused
 }
 
 // ErrNothing means there's nothing to undo or redo.

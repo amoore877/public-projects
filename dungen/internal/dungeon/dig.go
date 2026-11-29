@@ -52,9 +52,10 @@ func newHalls(rng *rand.Rand, o Options, cells int) halls {
 	return h
 }
 
-// dig joins room a to room b. Above winding 0.6 the corridor goes by a
-// waypoint off to one side of the straight line, which makes switchbacks.
-func (d *Dungeon) dig(rng *rand.Rand, a, b Rect) {
+// dig joins room a to room b, and reports whether it could. Above winding
+// 0.6 the corridor goes by a waypoint off to one side of the straight line,
+// which makes switchbacks.
+func (d *Dungeon) dig(rng *rand.Rand, a, b Rect) bool {
 	ax, ay := a.Center()
 	bx, by := b.Center()
 	start, goal := ay*d.W+ax, by*d.W+bx
@@ -70,13 +71,12 @@ func (d *Dungeon) dig(rng *rand.Rand, a, b Rect) {
 			wx := clampInt(int(math.Round(mx+px/l*off)), 1, d.W-2)
 			wy := clampInt(int(math.Round(my+py/l*off)), 1, d.H-2)
 			if d.At(wx, wy) == Rock && d.Outside(wx, wy) == 0 && d.inRegion(wx, wy) {
-				d.digPath(start, wy*d.W+wx)
-				d.digPath(wy*d.W+wx, goal)
-				return
+				ok := d.digPath(start, wy*d.W+wx)
+				return d.digPath(wy*d.W+wx, goal) && ok
 			}
 		}
 	}
-	d.digPath(start, goal)
+	return d.digPath(start, goal)
 }
 
 // digPath digs along the cheapest path from square start to square goal,
@@ -190,6 +190,10 @@ func (d *Dungeon) squareCost(x, y int) (int, bool) {
 			return 0, false
 		}
 		return costWall, true
+	case Tunnel, SecretDoor, Service, ServiceDoor:
+		// The main network never runs along a hidden passage. Generation
+		// digs those last, but edits dig after them.
+		return 0, false
 	}
 	return costOpen, true
 }

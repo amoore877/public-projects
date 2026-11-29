@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -155,3 +156,35 @@ func TestExport(t *testing.T) {
 		t.Errorf("pdf: %d", rec.Code)
 	}
 }
+
+// A stroke of painted squares is one batch: one undo step, with refused
+// squares skipped and reported.
+func TestBatch(t *testing.T) {
+	srv, _ := newServer(t, dungeon.Options{Seed: 8, Rooms: 6})
+	r := srv.s.Map.Rooms[0]
+	body := `{"edits":[{"op":"paint","x":` + itoa(r.X) + `,"y":` + itoa(r.Y) + `,"cell":"rock"},` +
+		`{"op":"paint","x":` + itoa(r.X+1) + `,"y":` + itoa(r.Y) + `,"cell":"rock"},` +
+		`{"op":"paint","x":` + itoa(r.X) + `,"y":` + itoa(r.Y+1) + `,"cell":"door"}]}`
+	rec, st := do(t, srv, "POST", "/api/edits", body, nil)
+	if rec.Code != 200 || st.Made != 2 || !strings.Contains(st.Skipped, "1 of 3 skipped: room 1's floor takes floor or rock") {
+		t.Fatalf("batch: %d %+v", rec.Code, st.Skipped)
+	}
+	if st.Edits != 2 || srv.s.Map.At(r.X+1, r.Y) != dungeon.Rock {
+		t.Fatal("pillars not painted")
+	}
+	if _, st := do(t, srv, "POST", "/api/undo", "{}", nil); st.Edits != 0 || st.CanUndo {
+		t.Error("a stroke should undo in one step")
+	}
+	rec, st = do(t, srv, "POST", "/api/edits", `{"edits":[{"op":"note","room":99}]}`, nil)
+	if rec.Code != 400 || !strings.Contains(st.Error, "room 99") || st.CanUndo {
+		t.Errorf("all refused: %d %+v", rec.Code, st)
+	}
+	if rec, st := do(t, srv, "POST", "/api/edits", `{"edits":5}`, nil); rec.Code != 400 || !strings.Contains(st.Error, "bad edits") {
+		t.Errorf("bad batch: %d %q", rec.Code, st.Error)
+	}
+	if _, st := do(t, srv, "GET", "/api/map", "", nil); st.Entrance < 1 || len(st.WayList) != 1 || st.WayList[0].Label != "A" {
+		t.Errorf("entrance %d, ways %+v", st.Entrance, st.WayList)
+	}
+}
+
+func itoa(n int) string { return strconv.Itoa(n) }
