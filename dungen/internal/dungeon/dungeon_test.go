@@ -113,8 +113,8 @@ func checkInvariants(t *testing.T, d *Dungeon, o Options) {
 	if o.Entrance == "edge" {
 		outs := 0
 		for _, r := range d.Rooms {
-			if r.Y+r.H > e.Y+e.H {
-				t.Fatalf("seed %d: room %d is lower than the entrance %d", d.Seed, r.Num, e.Num)
+			if _, _, _, clear := d.edgeRun(r.Num-1, "S"); r.Y+r.H > e.Y+e.H && clear {
+				t.Fatalf("seed %d: room %d is lower than the entrance %d, with a clear way down", d.Seed, r.Num, e.Num)
 			}
 			for _, x := range r.Doors {
 				if x.Outside {

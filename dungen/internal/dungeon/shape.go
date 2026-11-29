@@ -131,12 +131,12 @@ func (s *shape) roomFits(x, y int) bool { return s.outside(x, y) <= s.slack }
 
 // cut is the largest rectangle inside r whose squares all fit a room, by
 // the histogram method; ties go to the first found, top to bottom.
-func (s *shape) cut(r Rect) Rect {
+func cut(r Rect, fits func(x, y int) bool) Rect {
 	heights := make([]int, r.W)
 	best, bestArea := Rect{}, 0
 	for y := r.Y; y < r.Y+r.H; y++ {
 		for i := range heights {
-			if s.roomFits(r.X+i, y) {
+			if fits(r.X+i, y) {
 				heights[i]++
 			} else {
 				heights[i] = 0

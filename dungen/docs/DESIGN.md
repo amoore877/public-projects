@@ -141,7 +141,7 @@ Today a map has one way in: the entrance (G5). Real dungeons have back doors, st
   - **File version 3.** Links are stored in their own `pads` list (label, from, to, both squares, one-way, trap), not as ways as first planned, because pads have their own labels. Versions 1 and 2 still load.
   - **Other ways.** Edge ways and in-room ways work as before. Teleport ways (G22) are placed after the pads, so they go by pad depth.
 
-### Shapes (built as milestone 8) and symmetry
+### Shapes (built as milestone 8) and symmetry (milestone 9)
 
 - **G15. `--shape`**: `rect` (default), `circle`, `triangle`, `diamond`, `hexagon`, `octagon`, `cross`, or `poly:N` (a regular N-sided outline). The shape is a mask over the map:
   - BSP areas are cut back to the largest rectangle inside the mask.
@@ -162,7 +162,17 @@ Today a map has one way in: the entrance (G5). Real dungeons have back doors, st
   - **Exceptions.** Edge ways still run straight out to the map's edge, even across the outside, because that's where they lead.
   - **The hub** (G10) measures from the middle of the shape's squares, so a triangle's great hall sits low.
   - **Saffron-city** keeps its rooms inside the shape too.
-  - **No shape** (`rect`) draws no extra random numbers, so earlier maps are unchanged. `--strict` without `--shape` is refused until symmetry arrives in milestone 9.
+  - **No shape** (`rect`) draws no extra random numbers, so earlier maps are unchanged. `--strict` needs `--shape` or `--symmetry`.
+
+- **As built (symmetry, milestone 9).**
+  - **The part.** `mirror-x` is left–right, with the left half generated. `mirror-y` is top–bottom, from the top half. `quad` is both, from the top-left quarter. `rot2` is a half turn, from the left half. `rot4` is quarter turns, from the top-left quarter, and needs a square map.
+  - **Room counts.** The room count must be a multiple of the number of copies (2 or 4), or one more. The extra room is in the middle: centred, with sides odd or even like the map's so it maps onto itself, and square for `rot4`. For `mirror-x` it sits at the bottom of the axis, as low as the shape allows, so the default entrance comes out of it straight down the axis. For the others it's in the middle of the map.
+  - **Splitting.** BSP splits only the part, keeping clear of the middle room. With a `--shape`, a room fits only where all its copies fit the shape too.
+  - **Strict 1.** The part's corridors are dug inside the part, along with the axis between it and its copies, the middle squares, and the middle room. Then every corridor and door is copied, so the map is square-for-square its own mirror; the tests check this.
+  - **Joining the copies.** The part joins the rest from its room nearest the middle: to the middle room if there is one; else for a mirror, to the axis level with that room; else to the middle squares, which are opened up so all the copies meet there.
+  - **Loops and dead ends** are per part, so their counts round up to a multiple of the copies.
+  - **Below strict 1,** each copy is nudged by up to round((1 − strict) × 3) squares in position and size, where it still fits, and every copy's corridors are dug separately, so the map is only roughly symmetric.
+  - **Not mirrored.** The entrance's run to the edge, other ways, secret and servants' passages, and saffron-city pads are placed once, on the finished map, since an exit or a secret is one of a kind. `--strict` is shared with `--shape`.
 
 ### Presets
 
@@ -201,7 +211,7 @@ The editor comes in two forms over one shared core (G20): a local web page first
 | 6. ✅ Ways in and out | G22–G26 | Edge and in-room ways, kinds and marks, labels and key section, file version 2. |
 | 7. ✅ Layout: saffron-city | G27–G29 | Needs teleports from 6. Tests: every room is reachable from the entrance, and the entrance from every room, at any `--one-way`; no corridors on the map. |
 | 8. ✅ Shapes | G15, G17 | Mask, strictness; invariant tests per shape (rooms inside at strict 1). |
-| 9. Symmetry | G16, G17 | Tests: at strict 1 the map equals its own mirror. |
+| 9. ✅ Symmetry | G16, G17 | Tests: at strict 1 the map equals its own mirror. |
 | 10. Presets | G19 | `crypt`, `warren`, `palace`, `keep`; then plan more. |
 | 11. Edit core | G20 | Operations, undo, saved edit list; no UI. |
 | 12. Web editor: view and notes | G21 | `dungen serve`, localhost only; key notes, export. |

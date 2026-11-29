@@ -18,12 +18,12 @@ type node struct {
 // fit works out a leaf's area for its room: the whole leaf, or with a
 // --shape, the largest rectangle of the leaf (less its square of rock on the
 // right and bottom) that a room and its walls can sit in, plus that rock.
-func (n *node) fit(o Options) {
+func (n *node) fit(o Options, fits func(x, y int) bool) {
 	n.area, n.use = n.Rect, true
-	if o.mask == nil {
+	if fits == nil {
 		return
 	}
-	c := o.mask.cut(Rect{n.X, n.Y, n.W - 1, n.H - 1})
+	c := cut(Rect{n.X, n.Y, n.W - 1, n.H - 1}, fits)
 	n.area = Rect{c.X, c.Y, c.W + 1, c.H + 1}
 	n.use = c.W >= o.MinRoom+2 && c.H >= o.MinRoom+2
 }
@@ -36,19 +36,21 @@ func leafMin(o Options) int { return o.MinRoom + 3 }
 // fits in, always splitting the one with the largest area for its room,
 // across its longer side. Without a --shape every leaf fits a room; with
 // one, leaves outside the outline are left empty (G15).
-func partition(rng *rand.Rand, o Options) (*node, error) {
-	root := &node{Rect: Rect{0, 0, o.Width, o.Height}}
+// With symmetry (G16) it partitions only area, the part of the map that's
+// mirrored, into rooms rooms, and fits says where a room may go.
+func partition(rng *rand.Rand, o Options, area Rect, rooms int, fits func(x, y int) bool) (*node, error) {
+	root := &node{Rect: area}
 	minSide := leafMin(o)
-	if o.Width < minSide || o.Height < minSide {
+	if area.W < minSide || area.H < minSide {
 		return nil, fmt.Errorf("%w: a %d×%d map can't hold a room of %d squares", ErrNoRoom, o.Width, o.Height, o.MinRoom)
 	}
-	root.fit(o)
+	root.fit(o, fits)
 	leaves := []*node{root}
 	usable := 0
 	if root.use {
 		usable = 1
 	}
-	for usable < o.Rooms {
+	for usable < rooms {
 		best := -1
 		for i, l := range leaves {
 			if !l.use || (l.W < 2*minSide && l.H < 2*minSide) {
@@ -60,7 +62,9 @@ func partition(rng *rand.Rand, o Options) (*node, error) {
 		}
 		if best < 0 {
 			where := fmt.Sprintf("a %d×%d map", o.Width, o.Height)
-			if o.mask != nil {
+			if o.Symmetry != "" {
+				where = fmt.Sprintf("each part of a %s map %d×%d", o.Symmetry, o.Width, o.Height)
+			} else if o.mask != nil {
 				where = fmt.Sprintf("the %s on a %d×%d map", o.Shape, o.Width, o.Height)
 			}
 			return nil, fmt.Errorf("%w: only %d rooms of at least %d squares fit in %s", ErrNoRoom, usable, o.MinRoom, where)
@@ -69,7 +73,7 @@ func partition(rng *rand.Rand, o Options) (*node, error) {
 		l.split(rng, minSide, o)
 		usable--
 		for _, k := range l.kids {
-			if k.fit(o); k.use {
+			if k.fit(o, fits); k.use {
 				usable++
 			}
 		}

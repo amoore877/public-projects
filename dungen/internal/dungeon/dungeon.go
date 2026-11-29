@@ -89,6 +89,7 @@ type Dungeon struct {
 	halls    halls          // corridor costs while generating
 	edgeWays map[int]string // edge squares of edge ways, to their labels
 	private  *privateDig    // set while digging a secret or service passage
+	region   []bool         // where corridors may go while digging one part of a symmetric map (G16)
 }
 
 // At returns the square at x, y; anything off the map is Rock.
@@ -143,7 +144,9 @@ type Options struct {
 	// rooms keep inside, as strictly as Strict says (default 1).
 	Shape  string   `json:"shape,omitempty"`
 	Strict *float64 `json:"strict,omitempty"`
-	mask   *shape   // worked out from Shape by defaults
+	// Symmetry (G16): "" (or "none"), mirror-x, mirror-y, quad, rot2 or rot4.
+	Symmetry string `json:"symmetry,omitempty"`
+	mask     *shape // worked out from Shape by defaults
 }
 
 // Saffron is the teleport-only layout's name (G27).
@@ -194,12 +197,20 @@ func (o Options) hubPoint() (float64, float64) {
 	return float64(o.Width) / 2, float64(o.Height) / 2
 }
 
-// shapeFlags is the --shape and --strict part of the command line, if any.
+// shapeFlags is the --shape, --symmetry and --strict part of the command
+// line, if any.
 func (o Options) shapeFlags() string {
-	if o.Shape == "" {
-		return ""
+	f := ""
+	if o.Shape != "" {
+		f += " --shape " + o.Shape
 	}
-	return fmt.Sprintf(" --shape %s --strict %g", o.Shape, *o.Strict)
+	if o.Symmetry != "" {
+		f += " --symmetry " + o.Symmetry
+	}
+	if f != "" {
+		f += fmt.Sprintf(" --strict %g", *o.Strict)
+	}
+	return f
 }
 
 // Command is the dungen command line that makes this map again, with the key
@@ -338,9 +349,12 @@ func (o *Options) shapeDefaults() error {
 	if o.Shape == "rect" {
 		o.Shape = ""
 	}
-	if o.Shape == "" {
+	if o.Symmetry == "none" {
+		o.Symmetry = ""
+	}
+	if o.Shape == "" && o.Symmetry == "" {
 		if o.Strict != nil {
-			return fmt.Errorf("strict is for --shape")
+			return fmt.Errorf("strict is for --shape or --symmetry")
 		}
 		o.mask = nil
 		return nil
@@ -350,6 +364,9 @@ func (o *Options) shapeDefaults() error {
 	}
 	if *o.Strict < 0 || *o.Strict > 1 {
 		return fmt.Errorf("strict %g: must be 0 to 1", *o.Strict)
+	}
+	if err := o.checkSymmetry(); err != nil {
+		return err
 	}
 	var err error
 	o.mask, err = newShape(*o)
@@ -366,21 +383,19 @@ func Generate(o Options) (*Dungeon, error) {
 	}
 	rng := rand.New(rand.NewPCG(o.Seed, o.Seed^0x9e3779b97f4a7c15))
 	d := &Dungeon{W: o.Width, H: o.Height, Seed: o.Seed, Opts: o, Cells: make([]Cell, o.Width*o.Height), owner: make([]int, o.Width*o.Height)}
-	root, err := partition(rng, o)
+	var sy *symmetry
+	var root *node
+	var leaves []*node
+	var rooms []Rect
+	var err error
+	if o.Symmetry != "" {
+		sy = newSymmetry(o)
+		root, leaves, rooms, err = sy.rooms(rng, o)
+	} else {
+		root, leaves, rooms, err = plainRooms(rng, o)
+	}
 	if err != nil {
 		return nil, err
-	}
-	var leaves []*node
-	for _, l := range root.leaves(nil) {
-		l.room = -1
-		if l.use {
-			leaves = append(leaves, l)
-		}
-	}
-	rooms := make([]Rect, len(leaves))
-	for i, l := range leaves {
-		rooms[i] = placeRoom(rng, l.area, o)
-		l.room = i
 	}
 	d.rects = rooms
 	if o.IsSaffron() {
@@ -390,18 +405,17 @@ func Generate(o Options) (*Dungeon, error) {
 	for i, r := range rooms {
 		d.carveRoom(i, r)
 	}
-	joined := map[[2]int]bool{}
-	link := func(a, b int) {
-		d.dig(rng, rooms[a], rooms[b])
-		joined[[2]int{min(a, b), max(a, b)}] = true
-	}
-	root.join(rooms, link)
-	if o.Connect != nil && o.Loops == 0 {
-		d.connect(rng, leaves, joined, *o.Connect, link)
+	if sy != nil {
+		d.symCorridors(rng, sy, root, leaves, rooms)
 	} else {
-		d.addLoops(rng, rooms, joined, max(o.Loops, 0), link)
+		joined := map[[2]int]bool{}
+		link := func(a, b int) {
+			d.dig(rng, rooms[a], rooms[b])
+			joined[[2]int{min(a, b), max(a, b)}] = true
+		}
+		d.corridors(rng, root, leaves, rooms, o.Loops, joined, link)
+		d.addDeadEnds(rng, o.DeadEnds)
 	}
-	d.addDeadEnds(rng, o.DeadEnds)
 	d.number(rooms)
 	if err := d.placeWays(rng); err != nil {
 		return nil, err
@@ -415,6 +429,50 @@ func Generate(o Options) (*Dungeon, error) {
 		return nil, err
 	}
 	return d, nil
+}
+
+// plainRooms partitions the whole map and places a room in each leaf that
+// has space for one.
+func plainRooms(rng *rand.Rand, o Options) (*node, []*node, []Rect, error) {
+	var fits func(x, y int) bool
+	if o.mask != nil {
+		fits = o.mask.roomFits
+	}
+	root, err := partition(rng, o, Rect{0, 0, o.Width, o.Height}, o.Rooms, fits)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	leaves, rooms := placeRooms(rng, o, root)
+	return root, leaves, rooms, nil
+}
+
+// placeRooms puts a room in each leaf of root that has space for one, and
+// returns those leaves and rooms.
+func placeRooms(rng *rand.Rand, o Options, root *node) ([]*node, []Rect) {
+	var leaves []*node
+	for _, l := range root.leaves(nil) {
+		l.room = -1
+		if l.use {
+			leaves = append(leaves, l)
+		}
+	}
+	rooms := make([]Rect, len(leaves))
+	for i, l := range leaves {
+		rooms[i] = placeRoom(rng, l.area, o)
+		l.room = i
+	}
+	return leaves, rooms
+}
+
+// corridors joins the rooms of a BSP tree: each split's halves, then
+// --connect or --loops more.
+func (d *Dungeon) corridors(rng *rand.Rand, root *node, leaves []*node, rooms []Rect, loops int, joined map[[2]int]bool, link func(a, b int)) {
+	root.join(rooms, link)
+	if c := d.Opts.Connect; c != nil && loops == 0 {
+		d.connect(rng, leaves, joined, *c, link)
+	} else {
+		d.addLoops(rng, rooms, joined, max(loops, 0), link)
+	}
 }
 
 // finish works out each room's doors and its depth from the entrance.

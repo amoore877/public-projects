@@ -91,6 +91,27 @@ go run ./cmd/dungen --seed 7 --shape triangle --rooms 10 --width 70 --height 34
 The header names the shape. In SVG, the rock outside it is darker. `--hub`
 measures from the middle of the shape.
 
+## Symmetry
+
+`--symmetry` builds the map from one part and copies it: `mirror-x`
+(left–right), `mirror-y` (top–bottom), `quad` (both), `rot2` (a half turn) or
+`rot4` (quarter turns, on a square map).
+
+```bash
+go run ./cmd/dungen --seed 3 --symmetry mirror-x --rooms 9 --width 61 --height 34
+```
+
+- **Room count.** It must be a multiple of the copies (2 or 4), or one more.
+  The odd room out sits in the middle and is symmetric itself. With `mirror-x`
+  it's at the bottom of the axis, so the entrance comes out of it.
+- **At `--strict 1`** (the default) the map is an exact mirror, corridors and
+  doors included. Only the entrance's run to the edge, other ways, and secret
+  passages are placed once.
+- **Lower `--strict`** nudges each copy's rooms and digs its corridors
+  separately, for a building that's only roughly symmetric.
+
+It works with `--shape` and saffron-city.
+
 ## Saffron-city
 
 `--layout saffron-city` makes a map with no corridors. Every room is sealed,
@@ -147,7 +168,8 @@ that made the map; doors and depths in it are worked out again on load.
 | `--entrance` | `edge` | `edge`, `room:N`, an in-room kind, or `room:N:KIND` |
 | `--ways LIST` | | more ways in and out, like `edge:2,stairs-down,teleport` |
 | `--shape` | `rect` | an outline to keep inside: `circle`, `triangle`, `diamond`, `hexagon`, `octagon`, `cross`, `poly:N` |
-| `--strict 0..1` | 1 | with `--shape`: 1 keeps everything inside; lower lets rooms and corridors spill over |
+| `--strict 0..1` | 1 | with `--shape`: 1 keeps everything inside; lower lets rooms and corridors spill over. With `--symmetry`: 1 is exact; lower is rough |
+| `--symmetry` | `none` | `mirror-x`, `mirror-y`, `quad`, `rot2`, `rot4` |
 | `--layout` | `rooms` | `rooms` (corridors) or `saffron-city` (teleport pads only) |
 | `--one-way 0..1` | 0.1 | saffron-city: share of pad links that go one way |
 | `--trap-pads N` | 0 | saffron-city: one-way pads back to the entrance |
@@ -187,7 +209,7 @@ that made the map; doors and depths in it are worked out again on load.
 - **Numbers.** Rooms are numbered in reading order, top to bottom, then left to
   right.
 
-Planned features (symmetry, presets, an editor) are in [docs/DESIGN.md](docs/DESIGN.md).
+Planned features (presets, an editor) are in [docs/DESIGN.md](docs/DESIGN.md).
 
 ## Development
 

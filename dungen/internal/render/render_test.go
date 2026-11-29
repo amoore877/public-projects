@@ -52,6 +52,8 @@ func TestTextGolden(t *testing.T) {
 	golden(t, "seed4-shaft.txt", Text(gen(t, dungeon.Options{Seed: 4, Entrance: "shaft", Hub: 0.5, Rooms: 9}), Style{Scale: 5}))
 	golden(t, "seed3-saffron.txt", Text(gen(t, dungeon.Options{Seed: 3, Layout: dungeon.Saffron, OneWay: dungeon.Float(0.3), TrapPads: 1}), Style{Scale: 5, Depth: true}))
 	golden(t, "seed7-triangle.txt", Text(gen(t, dungeon.Options{Seed: 7, Shape: "triangle", Rooms: 10, Width: 70, Height: 34}), Style{Scale: 5}))
+	golden(t, "seed3-mirror.txt", Text(gen(t, dungeon.Options{Seed: 3, Symmetry: "mirror-x", Rooms: 9, Width: 61, Height: 30}), Style{Scale: 5}))
+	golden(t, "seed3-rot4.txt", Text(gen(t, dungeon.Options{Seed: 3, Symmetry: "rot4", Rooms: 9, Width: 40, Height: 40}), Style{Scale: 5}))
 	golden(t, "seed7-squares.txt", Text(gen(t, dungeon.Options{Seed: 7, Width: 40, Height: 20, Rooms: 5}), Style{Depth: true}))
 }
 
@@ -207,6 +209,9 @@ func TestPadsDrawn(t *testing.T) {
 // A shaped map names its shape and shades the rock outside it in SVG.
 func TestShapeDrawn(t *testing.T) {
 	d := gen(t, dungeon.Options{Seed: 7, Shape: "hexagon", Rooms: 8})
+	if !strings.Contains(Header(gen(t, dungeon.Options{Seed: 7, Symmetry: "quad"})), "· quad") {
+		t.Error("header lacks the symmetry")
+	}
 	if !strings.Contains(Header(d), "· hexagon") {
 		t.Error(Header(d))
 	}

@@ -65,6 +65,7 @@ func TestErrors(t *testing.T) {
 		{[]string{"--layout", "maze"}, 1, "use rooms or saffron-city"},
 		{[]string{"--shape", "blob"}, 1, "use rect, circle"},
 		{[]string{"--strict", "0.5"}, 1, "strict is for --shape"},
+		{[]string{"--symmetry", "rot4"}, 1, "rot4 needs a square map"},
 		{[]string{"--scale", "-1"}, 2, "can't be negative"},
 		{[]string{"extra"}, 2, "unexpected argument"},
 		{[]string{"--nope"}, 2, "flag provided but not defined"},
@@ -98,6 +99,8 @@ func TestPrintedCommandReproducesMap(t *testing.T) {
 		{"--layout", "saffron-city", "--one-way", "0.4", "--trap-pads", "2", "--rooms", "12", "--width", "80", "--height", "34", "--ways", "stairs-down"},
 		{"--layout", "saffron-city", "--entrance", "teleport", "--connect", "0"},
 		{"--shape", "octagon", "--strict", "0.6", "--rooms", "12", "--width", "70", "--height", "34", "--hub", "0.7"},
+		{"--symmetry", "quad", "--rooms", "9", "--width", "70", "--height", "40", "--deadends", "2"},
+		{"--symmetry", "mirror-x", "--strict", "0.4", "--shape", "hexagon", "--rooms", "8"},
 		{"--layout", "saffron-city", "--shape", "poly:5", "--rooms", "9", "--width", "60", "--height", "34"},
 		{"--ways", "edge:2,stairs-down,teleport,trapdoor", "--entrance", "shaft", "--hub", "0.5", "--rooms", "12", "--width", "80", "--height", "34"},
 	} {

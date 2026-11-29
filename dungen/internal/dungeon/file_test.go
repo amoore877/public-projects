@@ -165,3 +165,16 @@ func TestShapeFile(t *testing.T) {
 		t.Error("bad shape loaded")
 	}
 }
+
+// A symmetric map saves and loads like any other.
+func TestSymmetryFile(t *testing.T) {
+	d := gen(t, Options{Seed: 4, Symmetry: "rot2", Rooms: 9})
+	data, _ := Marshal(d, 5)
+	back, _, err := Load(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(back.Opts, d.Opts) || !reflect.DeepEqual(back.Cells, d.Cells) {
+		t.Error("round trip")
+	}
+}

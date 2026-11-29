@@ -66,7 +66,7 @@ func TestShapeMask(t *testing.T) {
 	if hx, hy := o.hubPoint(); hx != m.cx || hy <= 10 {
 		t.Errorf("triangle's middle %g,%g should be low", hx, hy)
 	}
-	if r := m.cut(Rect{0, 0, 40, 20}); r.W*r.H < 150 || m.outside(r.X, r.Y+r.H-1) != 0 {
+	if r := cut(Rect{0, 0, 40, 20}, m.roomFits); r.W*r.H < 150 || m.outside(r.X, r.Y+r.H-1) != 0 {
 		t.Errorf("cut %+v", r)
 	}
 	c := Options{Shape: "cross", Width: 30, Height: 30}

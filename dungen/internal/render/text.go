@@ -19,6 +19,9 @@ func Header(d *dungeon.Dungeon) string {
 	if d.Opts.Shape != "" {
 		h += " · " + d.Opts.Shape
 	}
+	if d.Opts.Symmetry != "" {
+		h += " · " + d.Opts.Symmetry
+	}
 	return h
 }
 

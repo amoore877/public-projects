@@ -69,7 +69,7 @@ func (d *Dungeon) dig(rng *rand.Rand, a, b Rect) {
 		if l := math.Hypot(px, py); l > 0 {
 			wx := clampInt(int(math.Round(mx+px/l*off)), 1, d.W-2)
 			wy := clampInt(int(math.Round(my+py/l*off)), 1, d.H-2)
-			if d.At(wx, wy) == Rock && d.Outside(wx, wy) == 0 {
+			if d.At(wx, wy) == Rock && d.Outside(wx, wy) == 0 && d.inRegion(wx, wy) {
 				d.digPath(start, wy*d.W+wx)
 				d.digPath(wy*d.W+wx, goal)
 				return
@@ -159,7 +159,7 @@ var steps = [4][2]int{{1, 0}, {-1, 0}, {0, 1}, {0, -1}}
 // cost of stepping onto x, y; ok is false where a corridor can't go: off the
 // map, the map's edge, and a room's wall corners.
 func (d *Dungeon) cost(x, y int) (int, bool) {
-	if x <= 0 || y <= 0 || x >= d.W-1 || y >= d.H-1 {
+	if x <= 0 || y <= 0 || x >= d.W-1 || y >= d.H-1 || !d.inRegion(x, y) {
 		return 0, false
 	}
 	c, ok := d.squareCost(x, y)
@@ -248,7 +248,7 @@ func (d *Dungeon) spur(p int, s [2]int, length int) []int {
 	var path []int
 	for range length {
 		x, y = x+s[0], y+s[1]
-		if x <= 1 || y <= 1 || x >= d.W-2 || y >= d.H-2 || d.At(x, y) != Rock || d.Outside(x, y) > 0 {
+		if x <= 1 || y <= 1 || x >= d.W-2 || y >= d.H-2 || d.At(x, y) != Rock || d.Outside(x, y) > 0 || !d.inRegion(x, y) {
 			return nil
 		}
 		for _, t := range steps {
