@@ -174,7 +174,7 @@ Today a map has one way in: the entrance (G5). Real dungeons have back doors, st
   - **Below strict 1,** each copy is nudged by up to round((1 − strict) × 3) squares in position and size, where it still fits, and every copy's corridors are dug separately, so the map is only roughly symmetric.
   - **Not mirrored.** The entrance's run to the edge, other ways, secret and servants' passages, and saffron-city pads are placed once, on the finished map, since an exit or a secret is one of a kind. `--strict` is shared with `--shape`.
 
-### Presets
+### Presets, built as milestone 10
 
 - **G19. `--style NAME`** bundles the dials into named layouts. The first set, after milestone 9:
   - `crypt`: small rooms, straight halls, few loops.
@@ -183,6 +183,20 @@ Today a map has one way in: the entrance (G5). Real dungeons have back doors, st
   - `keep`: a square or octagon shape, a central hall, a secret loop-back.
 
   Flags given alongside a style override it. The reproduce command (G1) expands the style into its flags, so changing a preset later doesn't change old maps. More presets are planned after these four.
+
+- **As built.**
+  - **How a style works.** A style is a list of flags put in front of the ones given, so a flag given anywhere on the line wins, before or after `--style`. Styles live in the command, `cmd/dungen/styles.go`, not the generator.
+  - **The remake line** never names the style; it already prints every option the style sets (`--size` as its `--min`, `--max` and `--fill`). The header doesn't name the style either.
+  - **The four styles:**
+
+    | Style | Flags |
+    |---|---|
+    | `crypt` | `--size small --aspect square --winding 0 --merge 0.9 --loops 1 --rooms 10`, 60×30 |
+    | `warren` | `--size small --rooms 20 --winding 0.8 --merge 0.4 --connect 0.6 --deadends 6`, 80×40 |
+    | `palace` | `--symmetry mirror-x --rooms 11 --hub 1 --fill 0.6 --winding 0 --service 0.5`, 71×40; the great hall is the room on the axis, at the entrance |
+    | `keep` | `--shape octagon --rooms 9 --hub 1 --fill 0.7 --winding 0.1 --shortcuts 1`, 50×50 |
+
+  - **Checks.** Each style makes a sound map for 100 seeds, and its remake line makes the same map.
 
 ### Manual editor
 
@@ -212,7 +226,7 @@ The editor comes in two forms over one shared core (G20): a local web page first
 | 7. ✅ Layout: saffron-city | G27–G29 | Needs teleports from 6. Tests: every room is reachable from the entrance, and the entrance from every room, at any `--one-way`; no corridors on the map. |
 | 8. ✅ Shapes | G15, G17 | Mask, strictness; invariant tests per shape (rooms inside at strict 1). |
 | 9. ✅ Symmetry | G16, G17 | Tests: at strict 1 the map equals its own mirror. |
-| 10. Presets | G19 | `crypt`, `warren`, `palace`, `keep`; then plan more. |
+| 10. ✅ Presets | G19 | `crypt`, `warren`, `palace`, `keep`; then plan more. |
 | 11. Edit core | G20 | Operations, undo, saved edit list; no UI. |
 | 12. Web editor: view and notes | G21 | `dungen serve`, localhost only; key notes, export. |
 | 13. Web editor: painting and regenerating | G21 | Mouse painting, rooms, re-roll. |
@@ -233,4 +247,10 @@ Settled 2026-11-28:
 
 ## Open questions
 
-1. **More presets.** Which styles come after `crypt`, `warren`, `palace` and `keep`?
+1. **More presets.** Which styles come after `crypt`, `warren`, `palace` and `keep`? Candidates, each from options that exist now:
+   - `mine`: few rooms, long winding tunnels, many dead ends, `--merge` low.
+   - `temple`: `--symmetry rot4` or `quad` around a central sanctum (`--hub 1`), with a secret loop-back.
+   - `sewer`: long wide rooms (`--aspect wide`), straight halls, dense `--connect`, servants' passages as maintenance ducts.
+   - `labyrinth`: many small rooms, `--winding 1`, `--connect 0` (one route only), dead ends.
+   - `tower`: `--shape circle` with `--symmetry rot4`, one floor of a round tower, with stairs up and down (`--ways stairs-up,stairs-down`).
+   - `wizard`: `--layout saffron-city` in a circle, with one-way and trap pads.

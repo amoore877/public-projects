@@ -71,6 +71,26 @@ ways and a "Ways in and out" section; doors that lead outside say which way
 (`S → outside (A)`). In-room ways never sit next to a door, under the room's
 number, or next to another way.
 
+## Styles
+
+`--style NAME` sets a bundle of options for a kind of dungeon. Any flag you give
+as well wins over the style's, wherever it is on the line.
+
+```bash
+go run ./cmd/dungen --style palace --seed 4
+go run ./cmd/dungen --style crypt --rooms 6
+```
+
+| Style | What it makes |
+|---|---|
+| `crypt` | small square cells on straight halls, with few loops |
+| `warren` | 20 small rooms on winding, densely joined halls with dead ends |
+| `palace` | a mirrored plan with a great hall at the entrance and servants' passages |
+| `keep` | an octagonal keep around a central hall, with a secret way back |
+
+The command printed under the map lists the style's flags in full rather than
+its name, so it makes the same map even if a style changes later.
+
 ## Shapes
 
 `--shape` keeps the rooms inside an outline stretched to fill the map: `circle`,
@@ -149,6 +169,7 @@ that made the map; doors and depths in it are worked out again on load.
 
 | Flag | Default | |
 |---|---|---|
+| `--style NAME` | | a preset: `crypt`, `warren`, `palace`, `keep`; other flags win |
 | `--seed N` | random | printed in the header; the last line of the output is the full command that makes the same map again |
 | `--width`, `--height` | 60, 30 | map size in squares (12–200 by 12–100) |
 | `--rooms N` | 8 | exactly this many rooms (1–99), or an error if they can't fit |
@@ -209,7 +230,7 @@ that made the map; doors and depths in it are worked out again on load.
 - **Numbers.** Rooms are numbered in reading order, top to bottom, then left to
   right.
 
-Planned features (presets, an editor) are in [docs/DESIGN.md](docs/DESIGN.md).
+Planned features (more styles, an editor) are in [docs/DESIGN.md](docs/DESIGN.md).
 
 ## Development
 

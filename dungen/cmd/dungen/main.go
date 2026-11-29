@@ -58,7 +58,13 @@ func parse(fs *flag.FlagSet, args []string, usage string, stderr io.Writer) (ok 
 }
 
 func runGenerate(args []string, stdout, stderr io.Writer) int {
+	args, err := expandStyle(args)
+	if err != nil {
+		fmt.Fprintln(stderr, "dungen:", err)
+		return 2
+	}
 	fs := flag.NewFlagSet("dungen", flag.ContinueOnError)
+	fs.String("style", "", "a preset: "+styleNames()+"; flags given with it win")
 	var o dungeon.Options
 	seed := fs.String("seed", "", "seed; the same seed and options give the same map (default random)")
 	fs.IntVar(&o.Width, "width", 60, "map width in squares")
