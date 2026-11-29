@@ -20,7 +20,7 @@ sets how strongly it applies wherever "how much" makes sense.
 
 ### Entrance and depth (foundation)
 
-- **G5. An entrance.** `--entrance` takes `edge` (the default: the room nearest the middle of the bottom edge, with a corridor out to the edge) or `room:N`. It's marked `E` on the map and listed first in the key.
+- **G5. An entrance.** `--entrance` takes `edge` (the default: the room nearest the bottom edge, ties to the one nearest the middle, with a corridor straight down to the edge; settled as the simplest to build) or `room:N`. It's marked `E` on the map and listed first in the key.
 - **G6. Depth.** Each room's depth is the fewest rooms to cross to reach it from the entrance. Shortcuts and "large rooms deep inside" are worked out from depth. The key shows it only with `--depth`.
 - **G7. A JSON format.** `--format json` writes the dungeon with its options, rooms, doors, and empty key notes, and `dungen render map.json --format svg` draws it. The editor needs this too.
 
@@ -41,7 +41,7 @@ sets how strongly it applies wherever "how much" makes sense.
 
 - **G13. `--connect 0..1`** replaces counting `--loops` with a share: 0 is a pure tree (one way between any two rooms), and 1 joins every pair of neighbouring rooms. Neighbours are rooms whose areas border in the BSP. `--loops N` stays as an exact count and wins if both are given.
 - **G14. Typed passages.** Every link is `main`, `secret` or `service`:
-  - **`--shortcuts N`**: secret loop-backs. Rooms in the deepest quarter (G6) each get a passage straight back to the entrance or a room next to it. It's dug as a private tunnel, where existing corridors and rooms cost as much as wall, so it doesn't join the main network. Its doors are secret: `S` in text, a dashed door in SVG, "(secret)" in the key.
+  - **`--shortcuts N`**: secret loop-backs. Rooms in the deepest quarter (G6) each get a passage back to a room at depth 2 or 3 from the entrance (never the entrance itself), picked at random with the seed. If no room is that shallow, it goes to the shallowest room that isn't the entrance. It's dug as a private tunnel, where existing corridors and rooms cost as much as wall, so it doesn't join the main network. Its doors are secret: `S` in text, a dashed door in SVG, "(secret)" in the key.
   - **`--service 0..1`**: servants' passages, narrow back routes between rooms that are next to each other but far apart along the main routes (high depth difference for low distance). They're drawn as dotted corridors, with doors listed as "service" in the key.
   - Passages that join the network can be any type. Exits in the key are worked out for each passage type, so a secret door says where it really leads.
 
@@ -59,9 +59,23 @@ sets how strongly it applies wherever "how much" makes sense.
   - **Shape:** 1 keeps rooms entirely inside and corridors can't leave. Lower values let a room hang over the outline by up to (1 − strict) of its area, and make leaving cheaper.
   - **Symmetry:** 1 is an exact mirror. Lower values nudge each mirrored room's size and position by up to (1 − strict) × 3 squares and dig each side's corridors separately, so the result is only roughly symmetric, like a real building.
 
+### Presets
+
+- **G19. `--style NAME`** bundles the dials into named layouts. The first set, after milestone 7:
+  - `crypt`: small rooms, straight halls, few loops.
+  - `warren`: many small rooms, winding halls, dense connections, dead ends.
+  - `palace`: mirror symmetry, a central great hall (`--hub`), service passages.
+  - `keep`: a square or octagon shape, a central hall, a secret loop-back.
+
+  Flags given alongside a style override it. The reproduce command (G1) expands the style into its flags, so changing a preset later doesn't change old maps. More presets are planned after these four.
+
 ### Manual editor
 
-- **G18. A terminal editor, `dungen edit map.json`**, using Bubble Tea like dm-combat-tracker, but as its own dependency (the repo's isolation rule). It edits the JSON from G7, and saving is atomic.
+The editor comes in two forms over one shared core (G20): a local web page first, then a terminal editor.
+
+- **G20. Shared core.** An `internal/edit` package holds the operations: paint a square, add or delete a room, set a key note, re-roll a room's corridors or an area. Each is stored as a list on top of the generated map from G7, with undo as whole-map snapshots (100 steps, like dmct). Both editors call this package and nothing else changes the map.
+- **G21. Web editor first: `dungen serve map.json`.** It serves one embedded HTML page on `127.0.0.1` only, using the standard library's `net/http` and `go:embed`. It's never published. The page draws the SVG renderer's output, painting with the mouse, and a key panel for notes. Changes go to a small JSON API that applies them through G20 and saves atomically.
+- **G18. Terminal editor second, `dungen edit map.json`**, using Bubble Tea like dm-combat-tracker, but as its own dependency (the repo's isolation rule). It edits the same JSON through G20, and saving is atomic.
   - **Viewing:** scroll the map with a cursor; the side panel shows the room and door under it.
   - **Key notes:** `enter` on a room edits its key text, which is saved and printed in the key instead of the blank.
   - **Painting:** paint squares (floor, corridor, wall, door, secret door, rock). Draw or delete a room by marking two corners. Renumbering is in reading order, with notes following their rooms.
@@ -81,13 +95,20 @@ sets how strongly it applies wherever "how much" makes sense.
 | 5. Connectedness | G13–G14 | Typed passages, secret and service doors in text, SVG, and key. |
 | 6. Shapes | G15, G17 | Mask, strictness; invariant tests per shape (rooms inside at strict 1). |
 | 7. Symmetry | G16, G17 | Tests: at strict 1 the map equals its own mirror. |
-| 8. Editor: view and notes | G18 | Load, scroll, key notes, save, export. |
-| 9. Editor: painting | G18 | Squares, rooms, renumbering, undo. |
-| 10. Editor: regenerate | G18 | Re-roll a room's corridors or an area. |
+| 8. Presets | G19 | `crypt`, `warren`, `palace`, `keep`; then plan more. |
+| 9. Edit core | G20 | Operations, undo, saved edit list; no UI. |
+| 10. Web editor: view and notes | G21 | `dungen serve`, localhost only; key notes, export. |
+| 11. Web editor: painting and regenerating | G21 | Mouse painting, rooms, re-roll. |
+| 12. Terminal editor | G18 | Same operations from the terminal. |
+
+## Settled questions
+
+Settled 2026-11-28:
+- **Presets:** yes, as G19, with more planned after the first four.
+- **Editor:** both, web first (G20–G21, G18).
+- **Entrance:** the bottom edge, as the simplest to build (G5).
+- **Secret loop-backs:** a seeded random room at depth 2–3 from the entrance (G14).
 
 ## Open questions
 
-1. **Presets.** Once there are a dozen dials, should named styles (`--style crypt|warren|palace|keep`) bundle them? Proposed: yes, after milestone 7, as plain option bundles that the reproduce command expands.
-2. **Editor medium.** Should the editor be a terminal editor (proposed, consistent with dmct and works over SSH) or a local web page drawing the SVG, which is better for mouse painting? A web page would be served on localhost only, never published.
-3. **Entrance default.** Should the entrance default be the bottom edge, or the room nearest any edge?
-4. **Shortcut target.** Should a secret loop-back go to the entrance itself, or to a room next to it, so it's found later from the other side? Proposed: a random choice between the two, seeded.
+1. **More presets.** Which styles come after `crypt`, `warren`, `palace` and `keep`?
