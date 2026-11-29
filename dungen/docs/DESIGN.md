@@ -7,7 +7,7 @@ them. Decisions are numbered G1, G2, …; milestones are at the end.
 
 | # | Decision | Why |
 |---|---|---|
-| G1 | **Seeded, deterministic, standard library only.** The seed is optional; without it one is picked at random. The header shows it, and the last line of the output is the full command that makes the same map again (`dungen --seed 42 --width 60 … --scale 5`). | A map can always be remade, shared, or tweaked one flag at a time. |
+| G1 | **Seeded, deterministic, standard library only** (all but the terminal editor, G18, which uses Bubble Tea). The seed is optional; without it one is picked at random. The header shows it, and the last line of the output is the full command that makes the same map again (`dungen --seed 42 --width 60 … --scale 5`). | A map can always be remade, shared, or tweaked one flag at a time. |
 | G2 | **Rooms by BSP, split largest-first until exactly N areas.** One room per area, with a wall around it and at least one square of rock before the next room. | An exact room count is what a DM asks for; largest-first keeps rooms spread out. |
 | G3 | **Corridors by a weighted shortest path** with costs for digging rock, turning, and going through a wall. Each BSP split's halves are joined by their closest rooms, plus `--loops` nearby extras. | Straight corridors that cross a wall once and reuse doors, with no special cases. |
 | G4 | **Rooms numbered in reading order; the key lists each door clockwise with the rooms its corridors reach.** | Numbers are easy to find on the map; a door-by-door key is what the DM reads out. |
@@ -261,6 +261,20 @@ The editor comes in two forms over one shared core (G20): a local web page first
   - **Undo** works like dmct's: whole-map snapshots, 100 steps.
   - **Export** to text or SVG from inside the editor.
   - Hand edits are stored as a list of operations on top of the generated map, so the file stays small and the original command still makes the original map.
+  - **As built (milestone 14).**
+    - **Where the code lives.** `internal/tui`, with Bubble Tea v2 and lipgloss v2 as dungen's own dependencies, at the versions dm-combat-tracker uses. It changes the map only through the edit session (G20), and saves atomically after every change, as `serve` does.
+    - **The screen.** The title line names the file and the map. The map scrolls to keep the cursor two squares from the edge. The side panel shows the square's kind, and the room's key line (one part a line), note, door and way under the cursor. It also shows the brush, the stroke and mark sizes, the edit count, undo and redo, and the palette. The bottom two lines are the status (red for a refusal) and the keys. A terminal under 60×14 says so.
+    - **Keys.**
+      - Moving: arrows or `h j k l`; shift or `H J K L` for 8 squares; `tab` and `shift+tab` for rooms.
+      - Notes: `enter` opens a one-line prompt holding the note. `enter` saves it, `esc` leaves it, `ctrl+u` clears it, and pasting works.
+      - Painting: `1`–`9` pick from the nine square kinds, and `space` paints one. `b` starts a stroke, shown highlighted as the cursor moves; `b` or `enter` makes it as one batch (`Session.ApplyAll`), and `esc` drops it. The status says how many squares were skipped, and why.
+      - Rooms: `m` marks a corner, shown as a highlighted box to the cursor. `a` adds a room with that floor, and `R` re-rolls the area. `r` re-rolls the room under the cursor.
+      - Deleting: `x` deletes the way under the cursor, or else its room, after a y/n question.
+      - Ways: `w` then `1`–`6` adds one. `g` picks one up (shown as `@`), and `g` or `enter` puts it down.
+      - History and output: `u`, `U`/`ctrl+r` and `ctrl+z` undo and redo. `e` then `t` or `s` writes `FILE.txt` or `FILE.svg` beside the map.
+      - `?` shows the keys. `q` quits outside a prompt, and `ctrl+c` quits from anywhere.
+    - **Seeds.** Re-rolls take a fresh random seed, recorded in the edit list, as in the web editor.
+    - **Checks.** Model tests send keys and read the screen with colours stripped (99% coverage). A run in a real pseudo-terminal drew a room, gave it a door and a corridor, then added stairs and a note. It also re-rolled and undid, and exported an SVG. `dungen render` of the file then showed the new room at depth 2.
 
 ## Build order
 
@@ -279,7 +293,7 @@ The editor comes in two forms over one shared core (G20): a local web page first
 | 11. ✅ Edit core | G20 | Operations, undo, saved edit list; no UI. |
 | 12. ✅ Web editor: view and notes | G21 | `dungen serve`, localhost only; key notes, export. |
 | 13. ✅ Web editor: painting and regenerating | G21 | Mouse painting, rooms, re-roll. |
-| 14. Terminal editor | G18 | Same operations from the terminal. |
+| 14. ✅ Terminal editor | G18 | Same operations from the terminal. |
 
 ## Settled questions
 

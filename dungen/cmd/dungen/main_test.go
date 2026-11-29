@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	tea "charm.land/bubbletea/v2"
 )
 
 func call(args ...string) (code int, stdout, stderr string) {
@@ -211,6 +213,37 @@ func TestServe(t *testing.T) {
 		{[]string{"serve", "--port", "70000", path}, 2, "must be 0 to 65535"},
 		{[]string{"serve", filepath.Join(dir, "none.json")}, 1, "no such file"},
 		{[]string{"serve", "--nope"}, 2, "not defined"},
+	} {
+		if code, _, errOut := call(tc.args...); code != tc.code || !strings.Contains(errOut, tc.want) {
+			t.Errorf("%v: %d %q", tc.args, code, errOut)
+		}
+	}
+}
+
+func TestEdit(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "map.json")
+	call("--seed", "3", "--format", "json", "-o", path)
+	old := runTUI
+	t.Cleanup(func() { runTUI = old })
+	var got tea.Model
+	runTUI = func(m tea.Model) error { got = m; return nil }
+	if code, _, errOut := call("edit", path); code != 0 || got == nil {
+		t.Fatalf("edit: %d %q", code, errOut)
+	}
+	runTUI = func(tea.Model) error { return errors.New("no terminal") }
+	if code, _, errOut := call("edit", path); code != 1 || !strings.Contains(errOut, "no terminal") {
+		t.Errorf("edit error: %d %q", code, errOut)
+	}
+	for _, tc := range []struct {
+		args []string
+		code int
+		want string
+	}{
+		{[]string{"edit"}, 2, "give one map file"},
+		{[]string{"edit", filepath.Join(dir, "none.json")}, 1, "no such file"},
+		{[]string{"edit", "--nope"}, 2, "not defined"},
+		{[]string{"edit", "-h"}, 0, "dungen edit FILE.json"},
 	} {
 		if code, _, errOut := call(tc.args...); code != tc.code || !strings.Contains(errOut, tc.want) {
 			t.Errorf("%v: %d %q", tc.args, code, errOut)

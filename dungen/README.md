@@ -177,6 +177,7 @@ that made the map; doors and depths in it are worked out again on load.
 ```bash
 go run ./cmd/dungen --style palace --seed 4 --format json -o palace.json
 go run ./cmd/dungen serve palace.json     # then open http://127.0.0.1:8077/
+go run ./cmd/dungen edit palace.json      # or edit it in the terminal
 ```
 
 `dungen serve` opens a saved map in a local web editor. It answers only on
@@ -194,7 +195,25 @@ go run ./cmd/dungen serve palace.json     # then open http://127.0.0.1:8077/
   one step.
 - Export the map as text or SVG.
 
-`--port N` picks the port (default 8077). A terminal editor is planned next.
+`--port N` picks the port (default 8077).
+
+`dungen edit` does the same in the terminal, with the map on the left and,
+on the right, the square, room, door and way under the cursor. Every change
+is saved at once; `?` lists the keys.
+
+- Move with the arrows or `h j k l` (shift, or `H J K L`, for 8 squares);
+  `tab` jumps from room to room.
+- `enter` writes the note for the room under the cursor.
+- `1`–`9` pick a brush, `space` paints one square, and `b` starts a stroke
+  that paints as you move (`b` again to finish; it undoes in one step).
+- `m` marks a corner; then `a` adds a room whose floor runs from the mark to
+  the cursor, or `R` re-rolls the rooms inside.
+- `r` re-rolls the corridors of the room under the cursor; `x` deletes the
+  way under it, or else the room, after asking.
+- `w` adds a way (stairs, ladder, shaft, trapdoor or teleport); `g` picks
+  one up to move it.
+- `u` and `U` (or `ctrl+r`) undo and redo; `e` exports text or SVG beside
+  the map file.
 
 Both editors share an editing core, `internal/edit`. Its operations:
 
