@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>dungen editor</title>
+<style>
+:root {
+  --bg: #f6f4ef; --panel: #ffffff; --text: #1f2328; --muted: #646a73;
+  --line: #d9d5cc; --accent: #b4561f; --accent-soft: #fbe9dc; --error: #b3261e;
+  --input: #ffffff;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #17191c; --panel: #202327; --text: #e6e6e6; --muted: #9aa0a6;
+    --line: #33373d; --accent: #f0955a; --accent-soft: #3a2a20; --error: #f2b8b5;
+    --input: #17191c;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  display: flex; flex-direction: column;
+}
+header {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px;
+  padding: 10px 16px; border-bottom: 1px solid var(--line); background: var(--panel);
+}
+header h1 { font-size: 16px; margin: 0; }
+header .sub { color: var(--muted); font-size: 13px; }
+header .tools { margin-left: auto; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+button, .btn {
+  font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line);
+  border-radius: 6px; padding: 4px 10px; cursor: pointer; text-decoration: none;
+}
+button:disabled { opacity: 0.4; cursor: default; }
+button:not(:disabled):hover, .btn:hover { border-color: var(--accent); }
+#status { color: var(--muted); font-size: 13px; min-width: 9em; }
+#status.error { color: var(--error); }
+main { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 400px; min-height: 0; }
+#map { overflow: auto; padding: 16px; }
+#map svg { width: 100%; height: auto; display: block; cursor: crosshair; border-radius: 4px; }
+aside { border-left: 1px solid var(--line); background: var(--panel); overflow: auto; padding: 12px 16px 24px; }
+aside h2 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); margin: 16px 0 8px; }
+.room { border: 1px solid transparent; border-radius: 8px; padding: 8px; margin: 0 -8px 4px; }
+.room.sel { border-color: var(--accent); background: var(--accent-soft); }
+.room .info { font-size: 13px; }
+.room .info b { margin-right: 4px; }
+.room textarea {
+  width: 100%; margin-top: 6px; resize: vertical; min-height: 2.4em;
+  font: inherit; color: var(--text); background: var(--input);
+  border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px;
+}
+.room textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+ul.lines { list-style: none; padding: 0; margin: 0; font-size: 13px; }
+ul.lines li { padding: 2px 0; }
+#cmd { font: 11px/1.4 ui-monospace, Menlo, monospace; color: var(--muted); word-break: break-all; }
+@media (max-width: 800px) {
+  main { grid-template-columns: 1fr; }
+  aside { border-left: 0; border-top: 1px solid var(--line); }
+}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1 id="file">dungen</h1>
+    <div class="sub" id="head"></div>
+  </div>
+  <div class="tools">
+    <span id="status">Loading…</span>
+    <button id="undo" title="Undo (⌘Z)" disabled>Undo</button>
+    <button id="redo" title="Redo (⇧⌘Z)" disabled>Redo</button>
+    <a class="btn" href="/export.txt">Export text</a>
+    <a class="btn" href="/export.svg">Export SVG</a>
+  </div>
+</header>
+<main>
+  <div id="map"></div>
+  <aside>
+    <h2>Key</h2>
+    <div id="rooms"></div>
+    <div id="ways-box" hidden><h2>Ways in and out</h2><ul class="lines" id="ways"></ul></div>
+    <div id="net-box" hidden><h2>Teleport network</h2><ul class="lines" id="net"></ul></div>
+    <h2>Remake</h2>
+    <div id="cmd"></div>
+  </aside>
+</main>
+<script>
+"use strict";
+let state = null;
+let selected = 0;
+const $ = (id) => document.getElementById(id);
+
+function setStatus(text, error) {
+  $("status").textContent = text;
+  $("status").className = error ? "error" : "";
+}
+
+async function call(path, body) {
+  setStatus("Saving…");
+  try {
+    const res = await fetch(path, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body || {}),
+    });
+    const st = await res.json();
+    if (st.rooms) show(st);
+    if (st.error) setStatus(st.error, true);
+    else setStatus("All changes saved");
+  } catch (e) {
+    setStatus("Couldn't reach dungen serve: " + e.message, true);
+  }
+}
+
+function show(st) {
+  const rebuild = !state || state.rooms.length !== st.rooms.length;
+  state = st;
+  $("file").textContent = st.file;
+  $("head").textContent = st.header;
+  document.title = st.file + " · dungen";
+  $("undo").disabled = !st.canUndo;
+  $("redo").disabled = !st.canRedo;
+  $("map").innerHTML = st.svg;
+  $("cmd").textContent = st.command;
+  lines("ways", st.ways);
+  lines("net", st.network);
+  if (rebuild) buildRooms();
+  st.rooms.forEach((r, i) => {
+    const el = $("rooms").children[i];
+    el.querySelector(".info").replaceChildren(boldNum(r.num), document.createTextNode(r.info));
+    const ta = el.querySelector("textarea");
+    if (document.activeElement !== ta) ta.value = r.note;
+  });
+  highlight();
+}
+
+function lines(id, items) {
+  $(id + "-box").hidden = !items || items.length === 0;
+  $(id).replaceChildren(...(items || []).map((t) => {
+    const li = document.createElement("li");
+    li.textContent = t;
+    return li;
+  }));
+}
+
+function boldNum(n) {
+  const b = document.createElement("b");
+  b.textContent = n + ".";
+  return b;
+}
+
+function buildRooms() {
+  $("rooms").replaceChildren(...state.rooms.map((r, i) => {
+    const el = document.createElement("div");
+    el.className = "room";
+    const info = document.createElement("div");
+    info.className = "info";
+    const ta = document.createElement("textarea");
+    ta.rows = 1;
+    ta.placeholder = "What's in room " + r.num + "?";
+    ta.setAttribute("aria-label", "Note for room " + r.num);
+    ta.addEventListener("focus", () => select(i + 1, false));
+    ta.addEventListener("change", () => {
+      call("/api/edit", { op: "note", room: state.rooms[i].num, note: ta.value });
+    });
+    ta.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); ta.blur(); }
+    });
+    el.append(info, ta);
+    el.addEventListener("click", (e) => { if (e.target !== ta) select(i + 1, true); });
+    return el;
+  }));
+}
+
+function select(num, focus) {
+  selected = num;
+  highlight();
+  const el = $("rooms").children[num - 1];
+  if (!el) return;
+  el.scrollIntoView({ block: "nearest" });
+  if (focus) el.querySelector("textarea").focus();
+}
+
+function highlight() {
+  [...$("rooms").children].forEach((el, i) => el.classList.toggle("sel", i + 1 === selected));
+  const svg = $("map").querySelector("svg");
+  const r = state && state.rooms[selected - 1];
+  if (!svg || !r) return;
+  const c = state.cell;
+  const rect = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+  rect.setAttribute("x", (r.x - 1) * c);
+  rect.setAttribute("y", (r.y - 1) * c);
+  rect.setAttribute("width", (r.w + 2) * c);
+  rect.setAttribute("height", (r.h + 2) * c);
+  rect.setAttribute("fill", "none");
+  rect.setAttribute("stroke", "#f0955a");
+  rect.setAttribute("stroke-width", "4");
+  rect.setAttribute("rx", "4");
+  rect.id = "sel";
+  const old = svg.querySelector("#sel");
+  if (old) old.remove();
+  svg.append(rect);
+}
+
+$("map").addEventListener("click", (e) => {
+  const svg = $("map").querySelector("svg");
+  if (!svg || !state) return;
+  const box = svg.getBoundingClientRect();
+  const x = Math.floor((e.clientX - box.left) / box.width * state.w);
+  const y = Math.floor((e.clientY - box.top) / box.height * state.h);
+  const room = state.rooms.find((r) => x >= r.x - 1 && x <= r.x + r.w && y >= r.y - 1 && y <= r.y + r.h);
+  if (room) select(room.num, true);
+});
+
+$("undo").addEventListener("click", () => call("/api/undo"));
+$("redo").addEventListener("click", () => call("/api/redo"));
+document.addEventListener("keydown", (e) => {
+  if (!(e.metaKey || e.ctrlKey) || /^(TEXTAREA|INPUT)$/.test(e.target.tagName)) return;
+  const k = e.key.toLowerCase();
+  if (k === "z" && !e.shiftKey) { e.preventDefault(); if (state && state.canUndo) call("/api/undo"); }
+  if ((k === "z" && e.shiftKey) || k === "y") { e.preventDefault(); if (state && state.canRedo) call("/api/redo"); }
+});
+
+fetch("/api/map").then((r) => r.json()).then((st) => {
+  show(st);
+  setStatus(st.edits ? st.edits + " edits saved" : "No edits yet");
+}).catch((e) => setStatus("Couldn't load the map: " + e.message, true));
+</script>
+</body>
+</html>

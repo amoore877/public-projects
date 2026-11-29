@@ -222,3 +222,12 @@ func TestShapeDrawn(t *testing.T) {
 		t.Error("a rect map is shaded")
 	}
 }
+
+// MapOnly SVG stops at the map, for the editor.
+func TestSVGMapOnly(t *testing.T) {
+	d := gen(t, dungeon.Options{Seed: 7})
+	svg := SVG(d, Style{MapOnly: true})
+	if strings.Contains(svg, "dungen · seed") || !strings.Contains(svg, `viewBox="0 0 960 480"`) {
+		t.Errorf("map-only SVG:\n%.300s", svg)
+	}
+}

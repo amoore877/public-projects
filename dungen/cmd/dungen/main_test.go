@@ -2,6 +2,9 @@ package main
 
 import (
 	"bytes"
+	"errors"
+	"net"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -166,5 +169,51 @@ func TestEntranceRoomFlag(t *testing.T) {
 	_, out, _ := call("--seed", "42", "--entrance", "room:4", "--depth")
 	if !strings.Contains(out, "4. ") || !strings.Contains(out, "· entrance ·") || strings.Contains(out, "outside") {
 		t.Errorf("%s", out)
+	}
+}
+
+func TestServe(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "map.json")
+	call("--seed", "3", "--format", "json", "-o", path)
+	old := serveHTTP
+	t.Cleanup(func() { serveHTTP = old })
+	var got http.Handler
+	serveHTTP = func(ln net.Listener, h http.Handler) error {
+		got = h
+		if !strings.HasPrefix(ln.Addr().String(), "127.0.0.1:") {
+			t.Errorf("listening on %s", ln.Addr())
+		}
+		ln.Close()
+		return nil
+	}
+	code, out, errOut := call("serve", "--port", "0", path)
+	if code != 0 || got == nil || !strings.Contains(out, "Editing "+path+" at http://127.0.0.1:") {
+		t.Fatalf("serve: %d %q %q", code, out, errOut)
+	}
+	serveHTTP = func(ln net.Listener, h http.Handler) error { ln.Close(); return errors.New("boom") }
+	if code, _, errOut := call("serve", "--port", "0", path); code != 1 || !strings.Contains(errOut, "boom") {
+		t.Errorf("serve error: %d %q", code, errOut)
+	}
+	// A port already taken.
+	ln, _ := net.Listen("tcp", "127.0.0.1:0")
+	defer ln.Close()
+	_, port, _ := net.SplitHostPort(ln.Addr().String())
+	if code, _, errOut := call("serve", "--port", port, path); code != 1 || !strings.Contains(errOut, "address already in use") {
+		t.Errorf("busy port: %d %q", code, errOut)
+	}
+	for _, tc := range []struct {
+		args []string
+		code int
+		want string
+	}{
+		{[]string{"serve"}, 2, "give one map file"},
+		{[]string{"serve", "--port", "70000", path}, 2, "must be 0 to 65535"},
+		{[]string{"serve", filepath.Join(dir, "none.json")}, 1, "no such file"},
+		{[]string{"serve", "--nope"}, 2, "not defined"},
+	} {
+		if code, _, errOut := call(tc.args...); code != tc.code || !strings.Contains(errOut, tc.want) {
+			t.Errorf("%v: %d %q", tc.args, code, errOut)
+		}
 	}
 }

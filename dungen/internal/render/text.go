@@ -30,6 +30,9 @@ func Header(d *dungeon.Dungeon) string {
 type Style struct {
 	Scale int
 	Depth bool
+	// MapOnly draws just the map in SVG, without the header, key and
+	// command under it, for the editor (G21).
+	MapOnly bool
 }
 
 // Grid draws the map in ASCII: rooms walled with - and |, floor ., corridors
@@ -86,9 +89,9 @@ func wayName(kind string) string {
 	return strings.ReplaceAll(kind, "-", " ")
 }
 
-// showWays reports whether the map has more to say about ways than the one
+// ShowWays reports whether the map has more to say about ways than the one
 // edge entrance every map has had since v0.2, so plain maps read as before.
-func showWays(d *dungeon.Dungeon) bool {
+func ShowWays(d *dungeon.Dungeon) bool {
 	return len(d.Ways) > 1 || (len(d.Ways) == 1 && d.Ways[0].Kind != "edge")
 }
 
@@ -193,7 +196,7 @@ func Key(d *dungeon.Dungeon, st Style) []string {
 		for _, x := range r.Doors {
 			var to []string
 			if x.Outside {
-				if showWays(d) {
+				if ShowWays(d) {
 					to = append(to, "outside ("+strings.Join(x.Via, ", ")+")")
 				} else {
 					to = append(to, "outside")
@@ -290,7 +293,7 @@ func Text(d *dungeon.Dungeon, st Style) string {
 		b.WriteString(line)
 		b.WriteByte('\n')
 	}
-	if showWays(d) {
+	if ShowWays(d) {
 		b.WriteString("\nWays in and out\n")
 		for _, line := range Ways(d) {
 			b.WriteString(line)

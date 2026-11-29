@@ -226,6 +226,21 @@ The editor comes in two forms over one shared core (G20): a local web page first
     - **File version 4** stores the edit list. The saved map is still the source of truth, so it renders the same even if the generator changes. The options plus the edit list rebuild it (`dungeon.Replay`), and a test checks this. Rock on a room's floor now loads, as a pillar.
     - **Re-rolls** of a saffron-city map are refused, since it has no corridors.
 - **G21. Web editor first: `dungen serve map.json`.** It serves one embedded HTML page on `127.0.0.1` only, using the standard library's `net/http` and `go:embed`. It's never published. The page draws the SVG renderer's output, painting with the mouse, and a key panel for notes. Changes go to a small JSON API that applies them through G20 and saves atomically.
+  - **As built (milestone 12: view and notes).**
+    - **Starting it.** `dungen serve [--port N] FILE.json` (default port 8077, 0 for any free one) listens on 127.0.0.1 only. The page and the API are in `internal/web`, with the page embedded by `go:embed`, and the standard library only.
+    - **Safety.** A request whose `Host` isn't 127.0.0.1, localhost or ::1 is refused, so a page elsewhere can't reach the editor by DNS rebinding. Changes must be POSTed as JSON (so a plain form can't send one), and from the page's own origin when the browser sends an `Origin` header. Bodies are capped at 64 KB, and the page sends a content security policy that allows only its own scripts.
+    - **The API.**
+      - `GET /api/map` returns the map-only SVG, each room's key line and note, the ways and teleport network, the remake command, and whether undo and redo are possible.
+      - `POST /api/edit` takes any G20 edit. `POST /api/undo` and `POST /api/redo` step through history.
+      - Every change is saved atomically at once. A refused edit returns 400 with the reason and the unchanged map.
+      - `GET /export.txt` and `GET /export.svg` download the map with its key.
+    - **The page.**
+      - The map is on the left and the key on the right; on a narrow screen they stack.
+      - Clicking a room on the map highlights it and puts the cursor in its note.
+      - A note is saved on Enter or when you leave the box. Shift+Enter starts a new line.
+      - Undo and redo are buttons, ⌘Z and ⇧⌘Z (Ctrl on other systems) outside a text box.
+      - The page follows the system's light or dark theme.
+    - **Not yet.** Painting, rooms, ways and re-rolls in the page come in milestone 13; the API already takes them.
 - **G18. Terminal editor second, `dungen edit map.json`**, using Bubble Tea like dm-combat-tracker, but as its own dependency (the repo's isolation rule). It edits the same JSON through G20, and saving is atomic.
   - **Viewing:** scroll the map with a cursor; the side panel shows the room and door under it.
   - **Key notes:** `enter` on a room edits its key text, which is saved and printed in the key instead of the blank.
@@ -250,7 +265,7 @@ The editor comes in two forms over one shared core (G20): a local web page first
 | 9. ✅ Symmetry | G16, G17 | Tests: at strict 1 the map equals its own mirror. |
 | 10. ✅ Presets | G19 | `crypt`, `warren`, `palace`, `keep`; then plan more. |
 | 11. ✅ Edit core | G20 | Operations, undo, saved edit list; no UI. |
-| 12. Web editor: view and notes | G21 | `dungen serve`, localhost only; key notes, export. |
+| 12. ✅ Web editor: view and notes | G21 | `dungen serve`, localhost only; key notes, export. |
 | 13. Web editor: painting and regenerating | G21 | Mouse painting, rooms, re-roll. |
 | 14. Terminal editor | G18 | Same operations from the terminal. |
 

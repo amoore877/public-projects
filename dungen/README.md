@@ -174,8 +174,22 @@ that made the map; doors and depths in it are worked out again on load.
 
 ## Editing
 
-The editors (planned: a local web page, then a terminal one) share an editing
-core, `internal/edit`. Its operations:
+```bash
+go run ./cmd/dungen --style palace --seed 4 --format json -o palace.json
+go run ./cmd/dungen serve palace.json     # then open http://127.0.0.1:8077/
+```
+
+`dungen serve` opens a saved map in a local web editor. It answers only on
+127.0.0.1, and every change is saved to the file at once.
+
+- Click a room on the map to write its note.
+- Undo and redo work as buttons or with ⌘Z and ⇧⌘Z.
+- Export the map as text or SVG.
+
+`--port N` picks the port (default 8077). Painting and room editing in the
+page are next; a terminal editor is planned after that.
+
+Both editors share an editing core, `internal/edit`. Its operations:
 
 - paint a square, including pillars of rock in a room;
 - add or delete a room;

@@ -24,10 +24,13 @@ const (
 	outsideFill = "#284e85" // rock outside the --shape outline
 )
 
+// Cell is how many SVG pixels a square takes.
+const Cell = cell
+
 // SVG draws the map as an SVG image, with the header and key under it.
 func SVG(d *dungeon.Dungeon, st Style) string {
 	key := Key(d, st)
-	if showWays(d) {
+	if ShowWays(d) {
 		key = append(append(key, "", "Ways in and out"), Ways(d)...)
 	}
 	if len(d.Links) > 0 {
@@ -36,6 +39,9 @@ func SVG(d *dungeon.Dungeon, st Style) string {
 	w, mapH := d.W*cell, d.H*cell
 	cmd := wrapWords(d.Command(st.Scale), (w-16)/6) // 10px monospace is about 6px a character
 	h := mapH + keyLine*(len(key)+2) + 14*len(cmd) + cell/2 + 4
+	if st.MapOnly {
+		h = mapH
+	}
 	var b strings.Builder
 	fmt.Fprintf(&b, `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 %d %d" width="%d" height="%d" font-family="Georgia, serif">`+"\n", w, h, w, h)
 	fmt.Fprintf(&b, `<rect width="%d" height="%d" fill="#ffffff"/>`+"\n", w, h)
@@ -128,6 +134,10 @@ func SVG(d *dungeon.Dungeon, st Style) string {
 		drawPad(&b, l, l.ToSquare, false)
 	}
 
+	if st.MapOnly {
+		b.WriteString("</svg>\n")
+		return b.String()
+	}
 	b.WriteString(`<g fill="#222222" font-size="13">` + "\n")
 	y := mapH + keyLine + 2
 	title := Header(d)

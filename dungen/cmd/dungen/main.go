@@ -9,10 +9,15 @@ import (
 	"fmt"
 	"io"
 	"math/rand/v2"
+	"net"
+	"net/http"
 	"os"
+	"strconv"
 
 	"github.com/amoore877/public-projects/dungen/internal/dungeon"
+	"github.com/amoore877/public-projects/dungen/internal/edit"
 	"github.com/amoore877/public-projects/dungen/internal/render"
+	"github.com/amoore877/public-projects/dungen/internal/web"
 )
 
 func main() { os.Exit(run(os.Args[1:], os.Stdout, os.Stderr)) }
@@ -23,6 +28,9 @@ var randomSeed = rand.Uint64
 func run(args []string, stdout, stderr io.Writer) int {
 	if len(args) > 0 && args[0] == "render" {
 		return runRender(args[1:], stdout, stderr)
+	}
+	if len(args) > 0 && args[0] == "serve" {
+		return runServe(args[1:], stdout, stderr)
 	}
 	return runGenerate(args, stdout, stderr)
 }
@@ -94,7 +102,7 @@ func runGenerate(args []string, stdout, stderr io.Writer) int {
 	fs.StringVar(&o.Symmetry, "symmetry", "none", "none, mirror-x (left-right), mirror-y (top-bottom), quad, rot2 or rot4 (needs a square map)")
 	scale := fs.Int("scale", 5, "feet per square in the key (0 for squares)")
 	out := outputFlags(fs)
-	if ok, code := parse(fs, args, "dungen [flags]\n       dungen render [flags] FILE.json", stderr); !ok {
+	if ok, code := parse(fs, args, "dungen [flags]\n       dungen render [flags] FILE.json\n       dungen serve [--port N] FILE.json", stderr); !ok {
 		return code
 	}
 	if fs.NArg() > 0 {
@@ -203,5 +211,41 @@ func write(d *dungeon.Dungeon, st render.Style, out output, stdout, stderr io.Wr
 		return 1
 	}
 	fmt.Fprintf(stderr, "%s → %s\n", render.Header(d), *out.outPath)
+	return 0
+}
+
+// serveHTTP is swapped in tests.
+var serveHTTP = func(ln net.Listener, h http.Handler) error { return http.Serve(ln, h) }
+
+// runServe opens a saved map in the web editor, on 127.0.0.1 only (G21).
+func runServe(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("dungen serve", flag.ContinueOnError)
+	port := fs.Int("port", 8077, "port on 127.0.0.1 to serve the editor on (0 for any free one)")
+	if ok, code := parse(fs, args, "dungen serve [--port N] FILE.json", stderr); !ok {
+		return code
+	}
+	if fs.NArg() != 1 {
+		fmt.Fprintln(stderr, "dungen serve: give one map file; make one with --format json -o FILE.json")
+		return 2
+	}
+	if *port < 0 || *port > 65535 {
+		fmt.Fprintf(stderr, "dungen serve: port %d: must be 0 to 65535\n", *port)
+		return 2
+	}
+	s, err := edit.Open(fs.Arg(0))
+	if err != nil {
+		fmt.Fprintf(stderr, "dungen: %s: %v\n", fs.Arg(0), err)
+		return 1
+	}
+	ln, err := net.Listen("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(*port)))
+	if err != nil {
+		fmt.Fprintln(stderr, "dungen:", err)
+		return 1
+	}
+	fmt.Fprintf(stdout, "Editing %s at http://%s/ (Ctrl-C to stop; every change is saved)\n", fs.Arg(0), ln.Addr())
+	if err := serveHTTP(ln, web.New(s)); err != nil && !errors.Is(err, net.ErrClosed) {
+		fmt.Fprintln(stderr, "dungen:", err)
+		return 1
+	}
 	return 0
 }
