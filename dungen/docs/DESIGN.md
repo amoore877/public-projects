@@ -195,6 +195,15 @@ Today a map has one way in: the entrance (G5). Real dungeons have back doors, st
     | `warren` | `--size small --rooms 20 --winding 0.8 --merge 0.4 --connect 0.6 --deadends 6`, 80×40 |
     | `palace` | `--symmetry mirror-x --rooms 11 --hub 1 --fill 0.6 --winding 0 --service 0.5`, 71×40; the great hall is the room on the axis, at the entrance |
     | `keep` | `--shape octagon --rooms 9 --hub 1 --fill 0.7 --winding 0.1 --shortcuts 1`, 50×50 |
+    | `mine` | `--rooms 6 --size medium --winding 0.9 --merge 0.2 --loops 1 --deadends 10`, 80×40 |
+    | `temple` | `--symmetry quad --rooms 9 --hub 1 --fill 0.7 --winding 0 --shortcuts 1`, 61×61 |
+    | `sewer` | `--aspect wide --rooms 10 --winding 0 --merge 1 --connect 0.8 --service 0.6`, 80×36 |
+    | `labyrinth` | `--size small --rooms 24 --winding 1 --merge 0.3 --connect 0 --deadends 12`, 80×40 |
+    | `tower` | `--shape circle --symmetry rot4 --rooms 9 --hub 1 --fill 0.6 --winding 0 --ways stairs-up,stairs-down`, 45×45 |
+    | `wizard` | `--layout saffron-city --shape circle --rooms 12 --one-way 0.3 --trap-pads 2`, 50×50 |
+    | `prison` | `--symmetry mirror-x --rooms 17 --min 3 --max 9 --fill 0.05 --hub 1 --aspect square --winding 0 --merge 1 --loops -1 --shortcuts 1`, 71×36: small identical cells, with `--hub` growing the guard hall at the gate |
+
+    The last seven were added 2026-11-28 at the user's request, from the candidates below, plus `prison`.
 
   - **Checks.** Each style makes a sound map for 100 seeds, and its remake line makes the same map.
 
@@ -247,10 +256,4 @@ Settled 2026-11-28:
 
 ## Open questions
 
-1. **More presets.** Which styles come after `crypt`, `warren`, `palace` and `keep`? Candidates, each from options that exist now:
-   - `mine`: few rooms, long winding tunnels, many dead ends, `--merge` low.
-   - `temple`: `--symmetry rot4` or `quad` around a central sanctum (`--hub 1`), with a secret loop-back.
-   - `sewer`: long wide rooms (`--aspect wide`), straight halls, dense `--connect`, servants' passages as maintenance ducts.
-   - `labyrinth`: many small rooms, `--winding 1`, `--connect 0` (one route only), dead ends.
-   - `tower`: `--shape circle` with `--symmetry rot4`, one floor of a round tower, with stairs up and down (`--ways stairs-up,stairs-down`).
-   - `wizard`: `--layout saffron-city` in a circle, with one-way and trap pads.
+1. **More presets.** Which styles come after the eleven built so far?

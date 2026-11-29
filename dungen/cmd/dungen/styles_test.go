@@ -42,7 +42,7 @@ func TestStyles(t *testing.T) {
 		t.Errorf("--rooms before --style= doesn't win:\n%s", out)
 	}
 	for _, args := range [][]string{{"--style", "tomb"}, {"-style=tomb"}} {
-		if code, _, errOut := call(args...); code != 2 || !strings.Contains(errOut, `style "tomb": use crypt, keep, palace, warren`) {
+		if code, _, errOut := call(args...); code != 2 || !strings.Contains(errOut, `style "tomb": use crypt, keep, labyrinth, mine, palace, prison, sewer, temple, tower, warren, wizard`) {
 			t.Errorf("%v: %d %q", args, code, errOut)
 		}
 	}

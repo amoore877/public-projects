@@ -87,6 +87,13 @@ go run ./cmd/dungen --style crypt --rooms 6
 | `warren` | 20 small rooms on winding, densely joined halls with dead ends |
 | `palace` | a mirrored plan with a great hall at the entrance and servants' passages |
 | `keep` | an octagonal keep around a central hall, with a secret way back |
+| `mine` | a few chambers on long winding tunnels with many dead ends |
+| `temple` | four-fold symmetry around a central sanctum, with a secret way back |
+| `sewer` | long wide chambers on straight, densely joined halls, with maintenance ducts |
+| `labyrinth` | 24 small rooms on meandering halls, one route only, many dead ends |
+| `tower` | one round floor turning about a central hall, with stairs up and down |
+| `wizard` | a round sanctum of sealed rooms joined only by teleport pads, some one-way, some traps |
+| `prison` | mirrored blocks of identical small cells, a guard hall at the gate, and a secret escape tunnel |
 
 The command printed under the map lists the style's flags in full rather than
 its name, so it makes the same map even if a style changes later.
@@ -169,7 +176,7 @@ that made the map; doors and depths in it are worked out again on load.
 
 | Flag | Default | |
 |---|---|---|
-| `--style NAME` | | a preset: `crypt`, `warren`, `palace`, `keep`; other flags win |
+| `--style NAME` | | a preset (see Styles); other flags win |
 | `--seed N` | random | printed in the header; the last line of the output is the full command that makes the same map again |
 | `--width`, `--height` | 60, 30 | map size in squares (12–200 by 12–100) |
 | `--rooms N` | 8 | exactly this many rooms (1–99), or an error if they can't fit |
