@@ -1,0 +1,308 @@
+// Package dungeon generates seeded dungeon maps: rooms placed by binary space
+// partitioning, joined by corridors dug along a weighted shortest path.
+package dungeon
+
+import (
+	"errors"
+	"fmt"
+	"math/rand/v2"
+	"slices"
+)
+
+// Cell is what one map square is.
+type Cell uint8
+
+const (
+	Rock     Cell = iota // solid
+	Floor                // inside a room
+	Corridor             // dug passage
+	Door                 // a corridor crossing a room's wall
+	Wall                 // a room's wall
+)
+
+// Rect is an area of squares: X, Y is the top-left, W, H the size.
+type Rect struct{ X, Y, W, H int }
+
+// Center is the square nearest the middle.
+func (r Rect) Center() (int, int) { return r.X + r.W/2, r.Y + r.H/2 }
+
+func (r Rect) contains(x, y int) bool { return x >= r.X && x < r.X+r.W && y >= r.Y && y < r.Y+r.H }
+
+// Room is a numbered room. Rect is its floor; its wall is the ring around it.
+type Room struct {
+	Rect
+	Num   int
+	Doors []Exit // clockwise from the top-left corner
+}
+
+// Exit is one door of a room: the side it's on (N, E, S or W), where it is,
+// and the numbers of the rooms its corridor leads to.
+type Exit struct {
+	Side string
+	X, Y int
+	To   []int
+}
+
+// Dungeon is a generated map.
+type Dungeon struct {
+	W, H  int
+	Seed  uint64
+	Opts  Options // the options it was made with, defaults filled in
+	Cells []Cell
+	Rooms []Room // in reading order, Rooms[i].Num == i+1
+	owner []int  // for Wall and Door squares, the index of their room
+	rects []Rect // room floors by generation index, before numbering
+}
+
+// At returns the square at x, y; anything off the map is Rock.
+func (d *Dungeon) At(x, y int) Cell {
+	if x < 0 || y < 0 || x >= d.W || y >= d.H {
+		return Rock
+	}
+	return d.Cells[y*d.W+x]
+}
+
+// Options control generation. Zero values take the defaults.
+type Options struct {
+	Width, Height int    // map size in squares (default 60×30)
+	Rooms         int    // how many rooms (default 8)
+	Loops         int    // extra corridors beyond what joins every room; -1 for none (default Rooms/4)
+	MinRoom       int    // smallest floor side (default 3)
+	MaxRoom       int    // largest floor side (default 10)
+	Seed          uint64 // the same seed and options give the same map
+}
+
+// Limits on Options.
+const (
+	MinSize, MaxWidth, MaxHeight = 12, 200, 100
+	MaxRooms                     = 99
+)
+
+func (o *Options) defaults() error {
+	if o.Width == 0 {
+		o.Width = 60
+	}
+	if o.Height == 0 {
+		o.Height = 30
+	}
+	if o.Rooms == 0 {
+		o.Rooms = 8
+	}
+	if o.MinRoom == 0 {
+		o.MinRoom = 3
+	}
+	if o.MaxRoom == 0 {
+		o.MaxRoom = 10
+	}
+	if o.Loops == 0 {
+		o.Loops = o.Rooms / 4
+	}
+	switch {
+	case o.Width < MinSize || o.Width > MaxWidth:
+		return fmt.Errorf("width %d: must be %d to %d", o.Width, MinSize, MaxWidth)
+	case o.Height < MinSize || o.Height > MaxHeight:
+		return fmt.Errorf("height %d: must be %d to %d", o.Height, MinSize, MaxHeight)
+	case o.Rooms < 1 || o.Rooms > MaxRooms:
+		return fmt.Errorf("rooms %d: must be 1 to %d", o.Rooms, MaxRooms)
+	case o.MinRoom < 2:
+		return fmt.Errorf("min room %d: must be at least 2", o.MinRoom)
+	case o.MaxRoom < o.MinRoom:
+		return fmt.Errorf("max room %d is below min room %d", o.MaxRoom, o.MinRoom)
+	case o.Loops < -1:
+		return fmt.Errorf("loops %d: must be -1 (none) or more", o.Loops)
+	}
+	return nil
+}
+
+// ErrNoRoom means the rooms asked for can't fit on the map.
+var ErrNoRoom = errors.New("not enough space")
+
+// Generate builds a dungeon. It is deterministic in o.
+func Generate(o Options) (*Dungeon, error) {
+	if err := o.defaults(); err != nil {
+		return nil, err
+	}
+	rng := rand.New(rand.NewPCG(o.Seed, o.Seed^0x9e3779b97f4a7c15))
+	d := &Dungeon{W: o.Width, H: o.Height, Seed: o.Seed, Opts: o, Cells: make([]Cell, o.Width*o.Height), owner: make([]int, o.Width*o.Height)}
+	root, err := partition(rng, o)
+	if err != nil {
+		return nil, err
+	}
+	leaves := root.leaves(nil)
+	rooms := make([]Rect, len(leaves))
+	for i, l := range leaves {
+		rooms[i] = placeRoom(rng, l.Rect, o)
+		l.room = i
+	}
+	d.rects = rooms
+	for i, r := range rooms {
+		d.carveRoom(i, r)
+	}
+	joined := map[[2]int]bool{}
+	link := func(a, b int) {
+		d.dig(rooms[a], rooms[b])
+		joined[[2]int{min(a, b), max(a, b)}] = true
+	}
+	root.join(rooms, link)
+	d.addLoops(rng, rooms, joined, max(o.Loops, 0), link)
+	d.number(rooms)
+	return d, nil
+}
+
+func (d *Dungeon) set(x, y int, c Cell, owner int) {
+	d.Cells[y*d.W+x] = c
+	d.owner[y*d.W+x] = owner
+}
+
+func (d *Dungeon) carveRoom(i int, r Rect) {
+	for y := r.Y - 1; y <= r.Y+r.H; y++ {
+		for x := r.X - 1; x <= r.X+r.W; x++ {
+			if r.contains(x, y) {
+				d.set(x, y, Floor, i)
+			} else {
+				d.set(x, y, Wall, i)
+			}
+		}
+	}
+}
+
+// addLoops joins a few more pairs of nearby rooms, so the map isn't a pure
+// tree and there's more than one way round.
+func (d *Dungeon) addLoops(rng *rand.Rand, rooms []Rect, joined map[[2]int]bool, n int, link func(a, b int)) {
+	type pair struct{ a, b, dist int }
+	var cands []pair
+	for a := range rooms {
+		for b := a + 1; b < len(rooms); b++ {
+			if !joined[[2]int{a, b}] {
+				ax, ay := rooms[a].Center()
+				bx, by := rooms[b].Center()
+				cands = append(cands, pair{a, b, abs(ax-bx) + abs(ay-by)})
+			}
+		}
+	}
+	slices.SortStableFunc(cands, func(p, q pair) int { return p.dist - q.dist })
+	cands = cands[:min(len(cands), 3*n)]
+	for range n {
+		if len(cands) == 0 {
+			return
+		}
+		i := rng.IntN(len(cands))
+		link(cands[i].a, cands[i].b)
+		cands = slices.Delete(cands, i, i+1)
+	}
+}
+
+// number sorts the rooms into reading order, numbers them, and works out
+// which rooms each one's corridors reach.
+func (d *Dungeon) number(rooms []Rect) {
+	order := make([]int, len(rooms))
+	for i := range order {
+		order[i] = i
+	}
+	slices.SortStableFunc(order, func(a, b int) int {
+		if rooms[a].Y != rooms[b].Y {
+			return rooms[a].Y - rooms[b].Y
+		}
+		return rooms[a].X - rooms[b].X
+	})
+	num := make([]int, len(rooms))
+	for n, i := range order {
+		num[i] = n + 1
+		d.Rooms = append(d.Rooms, Room{Rect: rooms[i], Num: n + 1})
+	}
+	for i := range d.owner {
+		if c := d.Cells[i]; c == Wall || c == Door {
+			d.owner[i] = num[d.owner[i]] - 1
+		}
+	}
+	for i := range d.Rooms {
+		d.Rooms[i].Doors = d.doors(i)
+	}
+}
+
+// doors lists room i's doors clockwise, each with the rooms its corridor
+// leads to: the other rooms whose doors are reached along corridors from it.
+func (d *Dungeon) doors(i int) []Exit {
+	r := d.Rooms[i].Rect
+	var out []Exit
+	visit := func(x, y int, side string) {
+		if d.At(x, y) == Door {
+			out = append(out, Exit{Side: side, X: x, Y: y, To: d.reach(i, y*d.W+x)})
+		}
+	}
+	for x := r.X; x < r.X+r.W; x++ {
+		visit(x, r.Y-1, "N")
+	}
+	for y := r.Y; y < r.Y+r.H; y++ {
+		visit(r.X+r.W, y, "E")
+	}
+	for x := r.X + r.W - 1; x >= r.X; x-- {
+		visit(x, r.Y+r.H, "S")
+	}
+	for y := r.Y + r.H - 1; y >= r.Y; y-- {
+		visit(r.X-1, y, "W")
+	}
+	return out
+}
+
+// reach follows corridors from the door at p (of room i) and returns the
+// numbers of the other rooms whose doors they reach.
+func (d *Dungeon) reach(i, p int) []int {
+	seen := map[int]bool{p: true}
+	queue := []int{p}
+	found := map[int]bool{}
+	for len(queue) > 0 {
+		p := queue[0]
+		queue = queue[1:]
+		x, y := p%d.W, p/d.W
+		for _, s := range steps {
+			nx, ny := x+s[0], y+s[1]
+			c := d.At(nx, ny)
+			q := ny*d.W + nx
+			if (c != Corridor && c != Door) || seen[q] {
+				continue
+			}
+			seen[q] = true
+			if c == Door {
+				if o := d.owner[q]; o != i {
+					found[o+1] = true
+				}
+				continue // a door leads into its room, not further along
+			}
+			queue = append(queue, q)
+		}
+	}
+	out := make([]int, 0, len(found))
+	for n := range found {
+		out = append(out, n)
+	}
+	slices.Sort(out)
+	return out
+}
+
+func abs(n int) int {
+	if n < 0 {
+		return -n
+	}
+	return n
+}
+
+// Owner returns the room (an index into Rooms) whose wall or door is at x, y,
+// or -1 for any other square.
+func (d *Dungeon) Owner(x, y int) int {
+	if c := d.At(x, y); c != Wall && c != Door {
+		return -1
+	}
+	return d.owner[y*d.W+x]
+}
+
+// Horizontal reports whether the wall or door at x, y is in the top or bottom
+// side of its room (false for the left and right sides, and other squares).
+func (d *Dungeon) Horizontal(x, y int) bool {
+	i := d.Owner(x, y)
+	if i < 0 {
+		return false
+	}
+	r := d.Rooms[i].Rect
+	return y == r.Y-1 || y == r.Y+r.H
+}
