@@ -82,6 +82,20 @@ Each entry is a decision made during planning, with what it rules out.
 | D72 | **Optional `EndOfTurn` flag on `Condition` and `Effect`, entered with a trailing `e` (`1e`, `2e`)** (ET1, ET4). | Revises D12's start-of-turn-only rule without changing plain numbers (`1`, `2`). One suffix handles both prompts (`c`, `e`) and commands (`:cond`, `:fx`) with no extra prompt step. |
 | D73 | **End-of-turn durations tick in `Next()` when leaving `Current`, before advancing** (ET2). | Expiry events naturally carry the leaving turn holder's `[R·Name]` stamp in the log; `1e` on the active row means "end of this turn" and `2e` means "end of next turn". Delay doesn't call `tickEnd`, so a delayer's end-of-turn items wait until their delayed turn actually finishes. |
 | D74 | **End-of-turn ticks share `TurnRecord.Ticked`, `ExpiredConditions`, and `ExpiredEffects`** (ET3). | Because start-of-turn and end-of-turn items are disjoint sets, `Previous()` restores both with zero new rewind state. |
+| D75 | **"Ticked this round" is tracked per row and replaces `Encounter.Delayed`** (milestone 23). | Settled 2026-11-28. The rule holds however a row got where it is, so Delay, `MoveEffects`, removing a source and moving the turn holder earlier can't double-tick. Rejected: keeping `Delayed` as a backup (two rules for one question). |
+| D76 | **A pinned effect keeps its source's slot until it ends**, even after the source moves or leaves (3.5e). | Settled 2026-11-28. Effects don't jump in the order mid-spell. Rejected: rejoining the effects group from the next round. Effects that can't outlive their source are D79's job, not the slot's. |
+| D77 | **The Delay check runs whenever the current row moves**, not only when the edited row is the turn holder. | Covers `MoveEffects` moving a pinned effect that holds the turn (T2) and moving the turn holder earlier (T5). |
+| D78 | **`p` straight after a Delay undoes the Delay**, putting each moved row's initiative back. | Settled 2026-11-28. That's what a DM means by `p` after stepping aside. Rejected: rewinding only the turn, which leaves the order broken (T6). |
+| D79 | **An effect can be tied to its source: `lasts` (default), `source` (ends if the source leaves) or `conc` (concentration).** A tied effect never ends on its own: the tracker asks `End Spirit Guardians? [y/n]` when the tie breaks. | The DM still decides (R5, R8), but the question comes at the moment it matters. Rejected: ending automatically (house rules and readied counterspells vary); a separate `Concentrating` condition the DM must keep in sync. |
+| D80 | **An initiative may be a dice expression (`d20+2`), rolled in `internal/command` before `Apply`.** A group shares one roll (D8); `each` rolls per member. | The op that reaches the domain holds plain numbers, so undo, redo and the log stay deterministic. Shared by default keeps D8's group behaviour. |
+| D81 | **Rolled initiatives show on the status line, and the log records only the resulting initiative.** | Rolls aren't logged (D45); the initiative is fight state and already logged on add. |
+| D82 | **After-turn cues are `Encounter.Cues`, shown on the status line when `n` leaves a matching turn.** They aren't rows. Cues at a fixed count stay what they are today: an unsourced, open-ended effect (`:fx Lair action at 20`). | Legendary actions come after other creatures' turns, which no row in the order can express. Reusing effects for fixed counts avoids two ways to do one thing. |
+| D83 | **Cues share the timer banner line** (`⏱ Reinforcements (2 rds) · ⟳ Legendary action`). | No new screen rows at 80×24 (D70). |
+| D84 | **A ruleset file can list damage reminders: a condition name and a text template.** Damage to a combatant with that condition shows the text on the status line. Templates take `{name}`, `{dmg}`, `{half}` and `max(a,b)`/`min(a,b)` only. The built-ins ship the concentration save reminder. | Rules stay data (RS9), and nothing is applied. The template language is capped so it can't grow into a rules engine. |
+| D85 | **`:pick` changes nothing: no autosave, no undo step, no log line.** It shows the picks on the status line and selects the first. | Like the roller (D45), it's a tool beside the fight. |
+| D86 | **A readied action is a `Readied` condition on the readier with a `TriggerID`.** It lasts until the start of the readier's next turn (duration 1), and the trigger's turn start shows a cue. | Reuses conditions, durations, display and rewind; only the cue is new. |
+| D87 | **The morale cue fires once per group per fight**, when half or more of a group (rows sharing a base name, 2 or more members) are down, dead or removed. It's logged. `:morale off` turns it off for the fight. | It marks a moment the DM wants in the recap. Rejected: a ruleset field (built-in names can't be overridden, D38). |
+| D88 | **Bookmarks are labelled entries on the undo stack; `:back` undoes to the latest bookmark as one batch.** They live in memory (D43) but the log keeps a heading. | Rewinding to "before the fireball" becomes one command, and redo still steps forward one change at a time. |
 
 ## Layout
 
@@ -356,7 +370,7 @@ go test -cover ./...          # target: 90% or more in every package
 6. ✅ **Command bar + help overlay.**
 7. ✅ **Polish:** narrow-terminal layout, error banners, README usage docs.
 
-Milestones 8–12 are the [Rulesets](#rulesets) work; 13a–13b are [Undo and redo](#undo-and-redo); 14a–14b are the [Dice roller](#dice-roller); 15a–15c are [Dice in damage and healing](#dice-in-damage-and-healing); 16 is [Carry over PCs between fights](#carry-over-pcs-between-fights); 17 is [Quick initiative pass](#quick-initiative-pass); 18 is [Fuzzy jump](#fuzzy-jump); 19 is [Rename](#rename); 20 is [Counters and resources](#counters-and-resources); 21 is [Round countdowns](#round-countdowns); 22 is [End-of-turn durations](#end-of-turn-durations); 23a–23c are [Turn-order integrity](#turn-order-integrity) (proposed).
+Milestones 8–12 are the [Rulesets](#rulesets) work; 13a–13b are [Undo and redo](#undo-and-redo); 14a–14b are the [Dice roller](#dice-roller); 15a–15c are [Dice in damage and healing](#dice-in-damage-and-healing); 16 is [Carry over PCs between fights](#carry-over-pcs-between-fights); 17 is [Quick initiative pass](#quick-initiative-pass); 18 is [Fuzzy jump](#fuzzy-jump); 19 is [Rename](#rename); 20 is [Counters and resources](#counters-and-resources); 21 is [Round countdowns](#round-countdowns); 22 is [End-of-turn durations](#end-of-turn-durations); 23a–23d are [Turn-order integrity](#turn-order-integrity); 24–30 are the [Table-side features](#table-side-features) (24 [Rolled initiative](#rolled-initiative), 25 [After-turn cues](#after-turn-cues), 26 [Damage reminders](#damage-reminders), 27 [Random pick](#random-pick), 28 [Readied actions](#readied-actions), 29 [Morale cue](#morale-cue), 30 [Bookmarks](#bookmarks)). Milestones 23–30 are designed, not built.
 
 ## Rulesets
 
@@ -784,7 +798,7 @@ Built as milestone 22, for [End-of-turn durations](REQUIREMENTS.md#end-of-turn-d
 
 ## Turn-order integrity
 
-Proposed as milestone 23, from the 2026-11-28 bug sweep. Not built yet. The decisions are D75–D78, still open (see [Open questions](#open-questions)).
+Proposed as milestone 23, from the 2026-11-28 bug sweep. Not built yet. The decisions are D75–D79, settled 2026-11-28; the requirements are [Tied effects](REQUIREMENTS.md#tied-effects) (TE1–TE4).
 
 Six confirmed bugs share one root cause: whether a row has already had its countdown this round is inferred from where it sits in the order, and Delay, `MoveEffects`, removing a source, or moving the turn holder earlier all change where rows sit. Each needs a repro test turned into a regression test before its fix.
 
@@ -799,10 +813,16 @@ Six confirmed bugs share one root cause: whether a row has already had its count
 
 ### How it would work
 
-- **D75. Track "ticked this round" explicitly.** Each `Combatant` and `Effect` gets `TickedRound int` (and `EndTickedRound int` for end-of-turn items), set by `tick` and `tickEnd` and saved in `TurnRecord` for rewind. A tick is skipped when it already happened this round. This replaces `Encounter.Delayed`'s "skip one countdown" role (D36) with a rule that holds however the row got where it is, so T1, T3, T4 and T5 can't double-tick. Conditions anchored to a removed source get the source's value, which also settles the re-anchoring gap in ET2.
-- **D76. Give a pinned effect a stable slot.** `Effect.Slot` holds the source's `AddedSeq` when the effect is pinned (3.5e, FixedAnchor), and `orderKey` uses it even after the source moves or leaves. That fixes T1's order change on its own, not just the double tick.
+- **D75. Track "ticked this round" explicitly, and drop `Delayed`.** Each `Combatant` and `Effect` gets `TickedRound int` (and `EndTickedRound int` for end-of-turn items), set by `tick` and `tickEnd` and saved in `TurnRecord` for rewind. A tick is skipped when it already happened this round. This replaces `Encounter.Delayed` (D36) outright with a rule that holds however the row got where it is, so T1, T3, T4 and T5 can't double-tick. Conditions anchored to a removed source get the source's value, which also settles the re-anchoring gap in ET2.
+- **D76. Give a pinned effect a stable slot.** `Effect.Slot` holds the source's `AddedSeq` when the effect is pinned (3.5e, FixedAnchor), and `orderKey` uses it even after the source moves or leaves. That fixes T1's order change on its own, not just the double tick. The slot holds until the effect ends; an effect that shouldn't outlive its source is tied to it instead (D79), so the slot never keeps a spell alive by accident.
 - **D77. Run the Delay check whenever the current row moves.** In `SetInitiative`, use "the current row's position changed past the row after it", not "the edited row is the current row", and work out the next unmoved row from the current row's *old* index (T2). Moving earlier (T5) records the old next row in `TurnRecord`, and the next `Next` resumes from it.
 - **D78. Rewinding a Delay undoes the Delay.** The Delay's `TurnRecord` stores each moved row's `From` initiative, and `Previous` puts them back (T6). That's what a DM means by `p` straight after stepping aside. `u` already covers it, but `p` shouldn't leave the order broken.
+- **D79. Tied effects.** `Effect.Tie` is `""` (lasts, today's behaviour), `"source"` or `"conc"`. It's typed as a trailing word on the duration (`10 conc`, `10 src`, also `:fx Spirit Guardians 10 conc from mira on g1,g3`) and needs a source.
+  - **What breaks a tie.** For `source` and `conc`: the source is removed. For `conc` also: the source's health state becomes Down or Dead; the source gains a condition in the ruleset's new `breaksConcentration` list (5e: Incapacitated, Paralyzed, Petrified, Stunned, Unconscious; 3.5e: Dazed, Helpless, Paralyzed, Petrified, Stunned, Unconscious); or the source starts another `conc` effect (the older one is asked about).
+  - **Domain.** The op that breaks a tie returns its events as now. `combat.BrokenTies(enc, events)` reads them, and `session` puts the result in `Outcome.TieBroken []RowID`. Nothing is ended. Removing the source keeps today's keep-or-end `NeedsDecisionError`, with End as the default for tied effects.
+  - **TUI.** After any `Apply` whose `Outcome` has `TieBroken`, the status line asks `Mira is down · end Spirit Guardians? [y/n]`, one effect at a time. `y` applies `EndEffect` with reason `concentration broken` (or `source gone`) as its own undo step; `n` or `esc` keeps it and says so. The command bar shows the same question after the command runs.
+  - **Display.** The source's Conditions column shows `Conc: Spirit Guardians`, derived from the effect like linked conditions, so ending the effect clears it.
+  - **Kept tied effects** count down in their slot (D76) like any other.
 
 ### Build order
 
@@ -811,6 +831,7 @@ Six confirmed bugs share one root cause: whether a row has already had its count
 | 23a. Ticked-this-round | D75, T3, T4, T5 | Schema v3, which still loads v2 files with zeros meaning "not yet". Remove `Delayed` only once every Delay test passes on the new field. |
 | 23b. Stable effect slot | D76, T1 | Includes an E2E 3.5e story: Delay with a tie, effect stays put. |
 | 23c. Delay edges | D77, D78, T2, T6 | Rewind tests for every row in the T table. |
+| 23d. Tied effects | D79, TE1–TE4 | `Tie` field, `breaksConcentration` in ruleset files, `Outcome.TieBroken`, `y/n` question, `Conc:` display, E2E 5e story: Mira drops, `y` ends Spirit Guardians. |
 
 ### Other gaps from the sweep (not yet planned)
 
@@ -822,6 +843,81 @@ Six confirmed bugs share one root cause: whether a row has already had its count
 - **Command history drops the draft.** `↑` then `↓` back to the end clears what was being typed; shells keep it.
 - **Errors only half reported.** `Session.Close` ignores the log's close error, and a short write in `journal.Writer.flush` could leave a partial line while the writer thinks nothing changed.
 - **`E` on an empty Setup** archives an empty fight.
+
+## Table-side features
+
+Seven small features from the 2026-11-28 brainstorm, each a milestone of its own and each kept inside R8: the tracker reminds and rolls when asked, the DM rules. The requirements are in [REQUIREMENTS.md](REQUIREMENTS.md#table-side-features). Designed, not built.
+
+### Rolled initiative
+
+Milestone 24, for RI1–RI3. Decisions D80–D81.
+
+- **Parsing (`internal/command`).** The INIT field of `:add`, the `a` prompt, `:init`, and the quick initiative pass (`i`) accepts a dice expression when it contains `d` (`d20+2`, `1d20-1`), parsed by `dice.Parse`. A trailing `each` after it rolls per member of an `xN` group. The roll happens in the parser, with a `*rand.Rand` passed in (the TUI's `rng`, seeded in tests), so the op carries plain `Initiative` values.
+- **Groups.** One shared roll gives every member the same count with D8's decimal fill. `each` gives each member its own roll, and ties among them use the usual `AddedSeq` order.
+- **Domain.** No change: `AddGroup` gains an optional `[]Initiative` for per-member values.
+- **TUI.** The status line shows `Goblin ×4 rolled 14 (d20+2: 12)` or `Goblin 1 14 · Goblin 2 9 · Goblin 3 21 · Goblin 4 9`. Hints mention `d20+2`.
+- **Undo, log.** One `Apply`, one undo step; redo replays the same numbers. The log line is today's add line with the initiative.
+
+### After-turn cues
+
+Milestone 25, for CU1–CU4. Decisions D82–D83.
+
+- **Domain.** `Cue{ID RowID, Name string, After string}` on `Encounter.Cues` (`omitempty`, no schema bump). `After` is `each` (every turn), `pcs`, `npcs`, or a combatant's ID as text (`id:7`, after that creature's turn). Events `CueAdded`, `CueRemoved`. `combat.CuesFor(enc, events)` finds the cues matching the turn `Next` just left, and `session` returns them in `Outcome.Cues []RowID`; cues change nothing.
+- **Commands.** `:cue after pcs Legendary action (Dragon)`, `:cue after each Lair check`, `:cue after thorin Bless reminder`, `:cue rm NAME`. Hotkey: `A`'s prompt also takes `after …`, so timers and cues share one key.
+- **TUI.** Cues show in the timer banner as `⟳ Legendary action`. When `n` leaves a matching turn the status line shows `⟳ Legendary action (Dragon)`, ahead of other turn messages; `⏱` alerts still win.
+- **Removal.** A cue tied to a creature goes when that creature is removed (a `CueRemoved` in the same `Apply`). Cues don't carry over to the next fight.
+
+### Damage reminders
+
+Milestone 26, for RM1–RM3. Decision D84.
+
+- **Ruleset files.** A new optional array: `"reminders": [{"condition": "Concentrating", "text": "{name}: concentration save DC {max(10, half)}"}]`. 3.5e ships `"{name}: Concentration check DC {10 + dmg}"`. Templates are checked at load (D38 refuses a bad file): only `{name}`, `{dmg}`, `{half}` (rounded down), whole numbers, `+`, `-`, and `max`/`min` of two terms.
+- **Matching.** Case-insensitive on the condition name, own or effect-linked, and `Conc:` from D79 counts as `Concentrating`. Fires on damage that reaches HP or temp HP (not 0 after resistances, not healing, not nonlethal-only in 3.5e).
+- **Domain.** `combat.Reminders(enc, events)` returns the filled texts; called by `session` after `Apply`, not stored.
+- **TUI.** The status line shows the texts joined by ` · `, after the damage message. Multi-target damage lists each target that matched. The log doesn't record reminders.
+
+### Random pick
+
+Milestone 27, for PK1–PK2. Decision D85.
+
+- **Command.** `:pick [WHO] [N]`. WHO is `pcs`, `npcs`, `all` (the default), a target list (`g1,g2,thorin`), or once the backlog's selectors exist, `@spirit`. N defaults to 1. Effect rows and dead combatants are never picked; down ones are, since a confused monster might swing at anyone.
+- **TUI.** Handled in the TUI like `:roll`, with the same `rng`. The status line shows `🎲 Picked Thorin, Goblin 3 (of 6)` and the selection moves to the first pick. N larger than the pool picks everyone, in random order.
+
+### Readied actions
+
+Milestone 28, for RA1–RA3. Decision D86.
+
+- **Domain.** `Condition.TriggerID RowID` (`omitempty`). `Ready(id, trigger RowID, note string)` adds `Readied` with duration 1 anchored to the readier (it ends when the readier's next turn starts) and `TriggerID` set. When the trigger's turn starts, `CuesFor` also returns the condition's ID in `Outcome.Cues`. Removing the trigger clears `TriggerID` (the condition stays).
+- **Commands.** `:ready thorin when goblin 2 -- axe when it moves`, `:ready thorin -- spell when anyone comes close` (no trigger, just the condition), `:ready used thorin` removes it and logs `Readied action used: Thorin`. In 3.5e `used` asks `move Thorin to just before Goblin 2? [y/n]`, which is the 3.5 rule for a readied action; `y` is an `:init` edit.
+- **TUI.** The condition shows as `Readied → Goblin 2`. At the start of Goblin 2's turn: `⚑ Thorin readied: axe when it moves`.
+
+### Morale cue
+
+Milestone 29, for MO1–MO2. Decision D87.
+
+- **Groups.** Rows whose names differ only in a trailing number (`Goblin 1`…`Goblin 4`), counted from every combatant added this fight, removed ones included (`Encounter.Groups map[string]int`, the base name to how many were ever added, kept on add).
+- **Domain.** After damage, a condition change or removal, `combat.Morale(enc)` finds groups of 2 or more where down, dead and removed members reach at least half, and not yet in `Encounter.MoraleNoted []string`. It appends the name and emits `MoraleNoted{Group, Down, Total}`, so undo puts it back.
+- **TUI and log.** Status line and log: `⚑ Goblins: 2 of 4 down`. `:morale off` sets `Encounter.MoraleOff`; `:morale on` clears it.
+
+### Bookmarks
+
+Milestone 30, for BM1–BM3. Decision D88.
+
+- **Session.** `step` gains `Mark string`. `:mark TEXT` pushes a step with no change and that label, an exception to D40's "no events, no entry". `:back [TEXT]` undoes every step down to the latest bookmark (or the latest one matching TEXT by prefix), as one batch; the bookmark itself stays so `:back` again goes to the one before. `U` redoes one step at a time as now. A bookmark dropped off the 100-step cap is gone, and `:back` says so.
+- **Log.** `:mark` writes `### 🔖 Ambush sprung` under the round heading; `:back` writes `↶ Back to 🔖 Ambush sprung (7 changes)`.
+- **TUI.** `:marks` lists them on the status line, newest first. No hotkey: it's rare enough for the command bar.
+
+### Build order
+
+| Milestone | Covers | Notes |
+|---|---|---|
+| 24. Rolled initiative | RI1–RI3, D80–D81 | Parser + `AddGroup` per-member values, seeded-rng tests, E2E: `:add Goblin x4 d20+2 each 7`. |
+| 25. After-turn cues | CU1–CU4, D82–D83 | `Cue` model, `Outcome.Cues`, banner, `A` prompt, removal with creature. |
+| 26. Damage reminders | RM1–RM3, D84 | Ruleset field + template checker, built-ins, status line. After 23d so `Conc:` counts. |
+| 27. Random pick | PK1–PK2, D85 | TUI-only command. |
+| 28. Readied actions | RA1–RA3, D86 | Uses 25's `Outcome.Cues`. |
+| 29. Morale cue | MO1–MO2, D87 | `Groups`, `MoraleNoted`, `:morale`. |
+| 30. Bookmarks | BM1–BM3, D88 | Session-only; journal heading. |
 
 ## Open questions
 
@@ -853,7 +949,14 @@ For round countdowns, settled 2026-11-22: tick at start of each new round (`N TE
 
 For end-of-turn durations, settled 2026-11-22: applies to both conditions and area effects via trailing `e` (`1e`, `2e`), ticks when `n` leaves the anchor's turn, displays as `(1e)` / `1e rd`, and rewinds cleanly with `p` (D72–D74).
 
-Open for turn-order integrity (milestone 23): whether "ticked this round" fully replaces `Delayed` (D75); whether a pinned effect should keep its slot after its source leaves or rejoin the effects group from the next round (D76); and whether `p` straight after a Delay should undo the Delay or only the turn (D78).
+For turn-order integrity, settled 2026-11-28: "ticked this round" replaces `Delayed` (D75); a pinned effect keeps its slot until it ends, and effects that depend on their source or on concentration are tied to it and asked about when the tie breaks (D76, D79); `p` straight after a Delay undoes the Delay (D78).
+
+Open for the table-side features (24–30), with the design's current pick in brackets:
+
+1. **Group rolls.** Shared roll for an `xN` group by default, `each` for per member? [shared, matching D8]
+2. **Built-in reminders.** Ship the concentration reminder in the built-in 5e and 3.5e rulesets, or only in an example file? [built in; it never applies anything]
+3. **Morale threshold.** Fixed at half, or `:morale 25%`? [fixed at half until someone asks]
+4. **Readied in 3.5e.** Offer the move-before-trigger question on `used`? [yes]
 
 ## Future features
 
@@ -868,6 +971,8 @@ Candidate features that fit the tracker's scope (keyboard-first 80×24 TUI, sing
 5. ✅ **Counters / pips ("Resources").** Generic per-combatant named counters (e.g. `LA 2/3`, `LR 1/3`, `Rxn 1/1`, death saves, ammo) with optional auto-reset at the start of that creature's turn.
 6. ✅ **Round / turn countdowns.** Standalone deferred reminders not tied to targets (e.g. reinforcements arriving in 3 rounds or a hazard on round 5) with a header/table countdown and an alert + log entry when due.
 7. ✅ **End-of-turn duration option.** Optional end-of-turn duration anchor (e.g. `1e`, ticking when `n` leaves the anchor's turn) alongside the default start-of-turn countdown (D12).
+8. **Turn-order integrity and tied effects** (milestone 23).
+9. **Table-side features** (milestones 24–30): rolled initiative, after-turn cues, damage reminders, random pick, readied actions, morale cue, bookmarks.
 
 ### Backlog
 

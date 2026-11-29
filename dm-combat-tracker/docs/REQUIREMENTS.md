@@ -129,6 +129,8 @@ Area effects show up as **their own row in the table and as linked conditions on
 - ✅ Counters / pips (resources): attach lightweight named counters to combatants (Legendary Actions, Reactions, Legendary Resistances, ammo) with optional turn-start reset. See [Counters and resources](#counters-and-resources).
 - ✅ Round countdowns: standalone reminders that tick at the start of each new round and alert + log when due. See [Round countdowns](#round-countdowns).
 - ✅ End-of-turn durations: allow timed conditions and area effects to count down at the end of their anchor's turn (`1e`) alongside start-of-turn defaults. See [End-of-turn durations](#end-of-turn-durations).
+- Tied effects: effects that end with their source or with concentration ask to end when that tie breaks. See [Tied effects](#tied-effects).
+- Table-side features: rolled initiative, after-turn cues, damage reminders, random pick, readied actions, morale cue and bookmarks. See [Table-side features](#table-side-features).
 
 ### Rulesets
 
@@ -529,9 +531,123 @@ D12 counts durations down at the start of their anchor's turn, which covers "unt
 - The table marks end-of-turn durations with `e`: `Stunned (1e)`, `Dazed (1e by Mira)`, and on effect rows `1e rd · 2 targets` / `2e rds · 2 targets`.
 - The combat log notes end-of-turn when applied/started (`Stunned applied to Goblin 1 (1 round, end of turn)`), and expirations are stamped with the leaving turn holder's round and name.
 
+### Tied effects
 
+Some effects can't outlive their caster: concentration spells end when the caster is knocked out or loses focus, and some abilities end when their source leaves. Today ending them is always a manual dispel, which is easy to forget mid-fight. The design is in [DESIGN.md](DESIGN.md#turn-order-integrity) (D79, milestone 23d).
 
+#### TE1. Marking a tie
 
+- An effect with a source can be marked as lasting on its own (the default, as today), ending with its source (`src`), or a concentration effect (`conc`), as a word after the duration: `10 conc`, `:fx Spirit Guardians 10 conc from mira on g1,g3`.
 
+#### TE2. When the tie breaks
 
+- Both kinds: the source is removed. The existing keep-or-end question (R5) defaults to End for a tied effect.
+- Concentration also: the source goes down or dies, gains a condition the ruleset lists as breaking concentration, or starts another concentration effect.
 
+#### TE3. Asking, never ending
+
+- The tracker asks `end Spirit Guardians? [y/n]` for each affected effect. `y` ends it early with a reason in the log; `n` keeps it. Nothing ends without the DM's answer (R5, R8).
+- A kept tied effect keeps its place in the order until it ends (D76).
+
+#### TE4. Display and undo
+
+- The source's Conditions column shows `Conc: Spirit Guardians` while a concentration effect runs.
+- Ending through the question is its own undo step.
+
+## Table-side features
+
+Seven small helpers for things DMs juggle at the table. Each stays inside R8: the tracker rolls or reminds when asked, and never applies a rule. The design is in [DESIGN.md](DESIGN.md#table-side-features) (milestones 24–30).
+
+### Rolled initiative
+
+#### RI1. Dice for initiative
+
+- Anywhere an initiative is typed (`:add`, the `a` prompt, `:init`, the quick initiative pass), a dice expression in the roller's grammar (DR1) is rolled instead: `:add Goblin x4 d20+2 7`.
+
+#### RI2. Groups
+
+- A group shares one roll by default, as group adds share one initiative today. `each` after the expression rolls each member separately: `:add Goblin x4 d20+2 each 7`.
+
+#### RI3. Feedback, log and undo
+
+- The status line shows each rolled result and the dice. The log records the resulting initiative as for any add. Undo and redo keep the rolled numbers.
+
+### After-turn cues
+
+#### CU1. Creating cues
+
+- A cue is a named reminder shown after every turn, after every PC's or NPC's turn, or after one creature's turn: `:cue after pcs Legendary action (Dragon)`. Reminders at a fixed initiative count stay as open-ended effects without a source (`:fx Lair action at 20`).
+
+#### CU2. Showing cues
+
+- When `n` leaves a matching turn, the status line shows `⟳ Legendary action (Dragon)`. Active cues are listed in the countdown banner.
+
+#### CU3. Cancelling
+
+- `:cue rm NAME` cancels a cue; one tied to a creature goes when that creature is removed. Cues don't carry over to the next fight.
+
+#### CU4. Log and undo
+
+- Adding and cancelling are logged and undoable; a cue showing is neither.
+
+### Damage reminders
+
+#### RM1. Defining reminders
+
+- A ruleset file may list reminders, each a condition name and a text with `{name}`, `{dmg}`, `{half}` and `max`/`min`: `"{name}: concentration save DC {max(10, half)}"`. A bad template stops start-up with the reason, like any bad ruleset file.
+
+#### RM2. Showing them
+
+- Damage to a combatant with that condition (its own, effect-linked, or a concentration tie) shows the filled text on the status line. Nothing is applied or logged.
+
+#### RM3. Built-ins
+
+- The built-in 5e and 3.5e rulesets include their concentration reminder.
+
+### Random pick
+
+#### PK1. Picking
+
+- `:pick [WHO] [N]` picks N random combatants (default 1) from PCs, NPCs, everyone (the default), or a target list. Dead combatants and effect rows are never picked.
+
+#### PK2. Result
+
+- The picks show on the status line and the selection moves to the first. Picking changes nothing: no save, no undo step, no log line.
+
+### Readied actions
+
+#### RA1. Readying
+
+- `:ready TARGET [when TRIGGER] [-- NOTE]` puts a `Readied` condition on the target, shown as `Readied → Goblin 2`, which lasts until the start of the target's next turn.
+
+#### RA2. The cue
+
+- When the trigger's turn starts, the status line shows `⚑ Thorin readied: NOTE`.
+
+#### RA3. Using it
+
+- `:ready used TARGET` removes it and logs that it was used. In 3.5e it also offers to move the readier to just before the trigger.
+
+### Morale cue
+
+#### MO1. The cue
+
+- When half or more of a group (`Goblin 1`…`Goblin 4`, two or more members) are down, dead or removed, the status line and the log say `⚑ Goblins: 2 of 4 down`, once per group per fight.
+
+#### MO2. Turning it off
+
+- `:morale off` and `:morale on` switch it for the current fight. Undo puts a fired cue back.
+
+### Bookmarks
+
+#### BM1. Marking
+
+- `:mark TEXT` marks the current point in the undo history and writes a heading in the log.
+
+#### BM2. Going back
+
+- `:back [TEXT]` undoes everything since the latest bookmark (or the latest one matching TEXT) in one go, and logs it. Redo steps forward one change at a time as usual.
+
+#### BM3. Limits
+
+- Bookmarks share undo's limits: they don't survive a restart or End, and fall off with the oldest of the 100 undo steps. `:marks` lists them.
