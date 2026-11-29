@@ -50,6 +50,7 @@ func TestTextGolden(t *testing.T) {
 	golden(t, "seed8-hidden.txt", Text(gen(t, dungeon.Options{Seed: 8, Width: 80, Height: 34, Rooms: 14, Shortcuts: 2, Service: 0.5}), Style{Scale: 5, Depth: true}))
 	golden(t, "seed8-ways.txt", Text(gen(t, dungeon.Options{Seed: 8, Width: 80, Height: 34, Rooms: 14, Ways: "edge:2,stairs-down,stairs-up,ladder,shaft,trapdoor,teleport,teleport-out"}), Style{Scale: 5}))
 	golden(t, "seed4-shaft.txt", Text(gen(t, dungeon.Options{Seed: 4, Entrance: "shaft", Hub: 0.5, Rooms: 9}), Style{Scale: 5}))
+	golden(t, "seed3-saffron.txt", Text(gen(t, dungeon.Options{Seed: 3, Layout: dungeon.Saffron, OneWay: dungeon.Float(0.3), TrapPads: 1}), Style{Scale: 5, Depth: true}))
 	golden(t, "seed7-squares.txt", Text(gen(t, dungeon.Options{Seed: 7, Width: 40, Height: 20, Rooms: 5}), Style{Depth: true}))
 }
 
@@ -178,5 +179,26 @@ func TestWaysDrawn(t *testing.T) {
 	}
 	if marked := Text(gen(t, dungeon.Options{Seed: 8, Entrance: "room:2"}), Style{}); !strings.Contains(marked, "A. entrance · room 2") {
 		t.Errorf("marked entrance:\n%s", marked)
+	}
+}
+
+// Saffron-city pads show on the map, in each room's key line and in the
+// network section, and in SVG with arrows and trap colours.
+func TestPadsDrawn(t *testing.T) {
+	d := gen(t, dungeon.Options{Seed: 3, Layout: dungeon.Saffron, OneWay: dungeon.Float(0.3), TrapPads: 1})
+	text := Text(d, Style{})
+	for _, want := range []string{"saffron-city", "Teleport network", "pads: a ↔ 2", "(one-way)", "← 3 (trap), arriving at !", "8, the entrance (trap)", "!"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("text lacks %q:\n%s", want, text)
+		}
+	}
+	svg := SVG(d, Style{})
+	for _, want := range []string{"Teleport network", `stroke-dasharray="2 2"`, "#b22222", `l4 3l-4 3z`, ">!</text>"} {
+		if !strings.Contains(svg, want) {
+			t.Errorf("SVG lacks %q", want)
+		}
+	}
+	if strings.Contains(Text(gen(t, dungeon.Options{Seed: 3}), Style{}), "Teleport network") {
+		t.Error("a corridor map has a teleport network")
 	}
 }

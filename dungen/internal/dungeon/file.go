@@ -9,7 +9,7 @@ import (
 )
 
 // FileVersion is the version of the JSON format written by Marshal (G7).
-const FileVersion = 2
+const FileVersion = 3
 
 // File is a dungeon saved as JSON. Map, Rooms' rectangles, notes and the
 // entrance are what Load reads; doors and depth are written for other tools
@@ -25,6 +25,7 @@ type File struct {
 	Entrance int        `json:"entrance"` // the entrance's room number
 	Rooms    []FileRoom `json:"rooms"`
 	Ways     []Way      `json:"ways,omitempty"` // version 2 (G26); version 1 files have only the entrance
+	Pads     []Link     `json:"pads,omitempty"` // version 3: saffron-city's teleport pad links (G29)
 }
 
 // FileRoom is one room in a File.
@@ -50,7 +51,7 @@ var cellChar = map[Cell]byte{
 func Marshal(d *Dungeon, scale int) ([]byte, error) {
 	f := File{
 		Version: FileVersion, Command: d.Command(scale), Options: d.Opts, Scale: scale,
-		Legend: legend, Entrance: d.Rooms[d.Entrance].Num, Ways: d.Ways,
+		Legend: legend, Entrance: d.Rooms[d.Entrance].Num, Ways: d.Ways, Pads: d.Links,
 	}
 	for y := range d.H {
 		row := make([]byte, d.W)
@@ -145,6 +146,9 @@ func Load(data []byte) (*Dungeon, int, error) {
 	} else if err := d.checkWays(f.Ways, f.Entrance); err != nil {
 		return nil, 0, fmt.Errorf("%w: %v", ErrBadFile, err)
 	}
+	if err := d.checkPads(f.Pads); err != nil {
+		return nil, 0, fmt.Errorf("%w: %v", ErrBadFile, err)
+	}
 	d.finish()
 	return d, f.Scale, nil
 }
@@ -217,4 +221,29 @@ func charCell(b byte) (Cell, bool) {
 		}
 	}
 	return 0, false
+}
+
+// checkPads checks a file's pad links and takes them.
+func (d *Dungeon) checkPads(pads []Link) error {
+	if len(pads) > MaxLinks {
+		return fmt.Errorf("%d pad links, at most %d", len(pads), MaxLinks)
+	}
+	seen := map[string]bool{}
+	for _, l := range pads {
+		switch {
+		case l.Label == "" || seen[l.Label]:
+			return fmt.Errorf("pad link has a missing or repeated label %q", l.Label)
+		case l.From < 1 || l.From > len(d.Rooms) || l.To < 1 || l.To > len(d.Rooms) || l.From == l.To:
+			return fmt.Errorf("pad link %s joins rooms %d and %d", l.Label, l.From, l.To)
+		case !d.Rooms[l.From-1].contains(l.FromSquare[0], l.FromSquare[1]):
+			return fmt.Errorf("pad %s's square %v isn't on room %d's floor", l.Label, l.FromSquare, l.From)
+		case !d.Rooms[l.To-1].contains(l.ToSquare[0], l.ToSquare[1]):
+			return fmt.Errorf("pad %s's square %v isn't on room %d's floor", l.Label, l.ToSquare, l.To)
+		case l.Trap && (!l.OneWay || l.To-1 != d.Entrance):
+			return fmt.Errorf("trap pad %s must go one way to the entrance", l.Label)
+		}
+		seen[l.Label] = true
+	}
+	d.Links = pads
+	return nil
 }

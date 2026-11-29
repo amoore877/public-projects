@@ -12,7 +12,11 @@ import (
 
 // Header is the line naming the map.
 func Header(d *dungeon.Dungeon) string {
-	return fmt.Sprintf("dungen · seed %d · %d×%d · %d rooms", d.Seed, d.W, d.H, len(d.Rooms))
+	h := fmt.Sprintf("dungen · seed %d · %d×%d · %d rooms", d.Seed, d.W, d.H, len(d.Rooms))
+	if d.Opts.IsSaffron() {
+		h += " · " + dungeon.Saffron
+	}
+	return h
 }
 
 // Style is how a map is drawn: Scale is feet per square in the key (0 for
@@ -39,6 +43,14 @@ func Grid(d *dungeon.Dungeon) []string {
 				rows[q[1]][q[0]] = m
 			}
 		}
+	}
+	for _, l := range d.Links {
+		rows[l.FromSquare[1]][l.FromSquare[0]] = l.Label[0]
+		to := l.Label[0]
+		if l.Trap {
+			to = '!' // where every trap pad arrives
+		}
+		rows[l.ToSquare[1]][l.ToSquare[0]] = to
 	}
 	for _, r := range d.Rooms {
 		x0, y, _ := r.NumberAt()
@@ -167,7 +179,9 @@ func Key(d *dungeon.Dungeon, st Style) []string {
 				parts = append(parts, fmt.Sprintf("%s (%s)", strings.ReplaceAll(w.Kind, "-", " "), w.Label))
 			}
 		}
-		if len(r.Doors) == 0 {
+		if pads := Pads(d, r.Num); len(pads) > 0 {
+			parts = append(parts, "pads: "+strings.Join(pads, " · "))
+		} else if len(r.Doors) == 0 {
 			parts = append(parts, "no exits")
 		}
 		for _, x := range r.Doors {
@@ -200,6 +214,59 @@ func Key(d *dungeon.Dungeon, st Style) []string {
 	return out
 }
 
+// Pads lists room num's teleport pads for its key line (G28): where each
+// sends the party, or for the far end of a one-way link, where it's from.
+func Pads(d *dungeon.Dungeon, num int) []string {
+	var out []string
+	for _, l := range d.Links {
+		switch {
+		case l.From == num:
+			out = append(out, l.Label+" "+padArrow(l)+" "+padRoom(d, l.To)+padKind(l))
+		case l.To == num && l.OneWay:
+			out = append(out, l.Label+" ← "+strconv.Itoa(l.From)+padKind(l))
+			if l.Trap {
+				out[len(out)-1] += ", arriving at !"
+			}
+		case l.To == num:
+			out = append(out, l.Label+" ↔ "+strconv.Itoa(l.From))
+		}
+	}
+	return out
+}
+
+func padArrow(l dungeon.Link) string {
+	if l.OneWay {
+		return "→"
+	}
+	return "↔"
+}
+
+func padRoom(d *dungeon.Dungeon, num int) string {
+	if num-1 == d.Entrance {
+		return strconv.Itoa(num) + ", the entrance"
+	}
+	return strconv.Itoa(num)
+}
+
+func padKind(l dungeon.Link) string {
+	switch {
+	case l.Trap:
+		return " (trap)"
+	case l.OneWay:
+		return " (one-way)"
+	}
+	return ""
+}
+
+// Network lists every pad link (G28).
+func Network(d *dungeon.Dungeon) []string {
+	out := make([]string, 0, len(d.Links))
+	for _, l := range d.Links {
+		out = append(out, fmt.Sprintf("%s. %d %s %s%s", l.Label, l.From, padArrow(l), padRoom(d, l.To), padKind(l)))
+	}
+	return out
+}
+
 // Text is the whole text output: header, map, and key.
 func Text(d *dungeon.Dungeon, st Style) string {
 	var b strings.Builder
@@ -220,6 +287,13 @@ func Text(d *dungeon.Dungeon, st Style) string {
 	if showWays(d) {
 		b.WriteString("\nWays in and out\n")
 		for _, line := range Ways(d) {
+			b.WriteString(line)
+			b.WriteByte('\n')
+		}
+	}
+	if len(d.Links) > 0 {
+		b.WriteString("\nTeleport network\n")
+		for _, line := range Network(d) {
 			b.WriteString(line)
 			b.WriteByte('\n')
 		}

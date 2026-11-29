@@ -71,6 +71,31 @@ ways and a "Ways in and out" section; doors that lead outside say which way
 (`S → outside (A)`). In-room ways never sit next to a door, under the room's
 number, or next to another way.
 
+## Saffron-city
+
+`--layout saffron-city` makes a map with no corridors. Every room is sealed,
+and the only way between rooms is by teleport pad:
+
+```bash
+go run ./cmd/dungen --layout saffron-city --seed 12 --rooms 12 --trap-pads 2
+```
+
+- **Links.** A random tree of pad links reaches every room. `--connect`
+  (default 0.25) adds that share of the room count again as extra links
+  between random rooms.
+- **`--one-way 0..1`** (default 0.1) makes that share of links go one way only.
+  A link is made one-way only if every room can still reach the entrance and
+  be reached from it, so the party can't be stranded.
+- **`--trap-pads N`** adds one-way pads from the deepest rooms back to the
+  entrance. They all arrive on one square there, marked `!`.
+
+Each link's two pads share a letter on the map (`a`–`z`, then `A`–`Z`). The key
+lists each room's pads (`a ↔ 3`, `d → 5 (one-way)`, `d ← 2 (one-way)`), and a
+"Teleport network" section lists every link. Depth counts pad hops in the
+directions they go. The corridor options (`--winding`, `--merge`,
+`--deadends`, `--loops`, `--shortcuts`, `--service`) are refused here. The
+entrance and `--ways` work as usual.
+
 ## Saving and notes
 
 `--format json` saves the map. Fill in each room's `"note"` and
@@ -101,6 +126,9 @@ that made the map; doors and depths in it are worked out again on load.
 | `--hub-from` | `center` | what `--hub` measures from: `center`, or `back` (the top edge, away from the entrance), for a throne room at the far end |
 | `--entrance` | `edge` | `edge`, `room:N`, an in-room kind, or `room:N:KIND` |
 | `--ways LIST` | | more ways in and out, like `edge:2,stairs-down,teleport` |
+| `--layout` | `rooms` | `rooms` (corridors) or `saffron-city` (teleport pads only) |
+| `--one-way 0..1` | 0.1 | saffron-city: share of pad links that go one way |
+| `--trap-pads N` | 0 | saffron-city: one-way pads back to the entrance |
 | `--scale N` | 5 | feet per square in the key; `0` gives sizes in squares |
 | `--depth` | off | show each room's depth from the entrance in the key |
 | `--format` | `text` | `text`, `svg` or `json` |
@@ -137,8 +165,7 @@ that made the map; doors and depths in it are worked out again on load.
 - **Numbers.** Rooms are numbered in reading order, top to bottom, then left to
   right.
 
-Planned features (the teleport-only saffron-city layout,
-shapes and symmetry, presets, an editor) are in [docs/DESIGN.md](docs/DESIGN.md).
+Planned features (shapes and symmetry, presets, an editor) are in [docs/DESIGN.md](docs/DESIGN.md).
 
 ## Development
 

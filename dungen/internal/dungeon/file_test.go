@@ -45,7 +45,7 @@ func TestLoadRefusals(t *testing.T) {
 		"not a dungen map":     "{",
 		"unknown field":        `{"version":1,"extra":1}`,
 		"missing version":      `{"map":["."]}`,
-		"newer than":           strings.Replace(s, `"version": 2`, `"version": 9`, 1),
+		"newer than":           strings.Replace(s, `"version": 3`, `"version": 9`, 1),
 		"map has 0 rows":       `{"version":1}`,
 		"no rooms":             `{"version":1,"map":["   "]}`,
 		"entrance 0":           regexp.MustCompile(`\n  "entrance": \d+`).ReplaceAllString(s, "\n  \"entrance\": 0"),
@@ -70,7 +70,7 @@ func TestLoadVersion1(t *testing.T) {
 	for _, o := range []Options{{Seed: 42}, {Seed: 42, Entrance: "room:3"}} {
 		d := gen(t, o)
 		data, _ := Marshal(d, 5)
-		s := strings.Replace(string(data), `"version": 2`, `"version": 1`, 1)
+		s := strings.Replace(string(data), `"version": 3`, `"version": 1`, 1)
 		s = s[:strings.Index(s, `,
   "ways"`)] + "\n}\n"
 		back, _, err := Load([]byte(s))
@@ -95,6 +95,38 @@ func TestLoadRefusesBadWays(t *testing.T) {
 		"isn't a corridor":       func(f *File) { f.Ways[1].Squares[0] = [2]int{5, 5} },
 		"isn't on room":          func(f *File) { f.Ways[2].Squares[0] = [2]int{0, 0} },
 		"which isn't a teleport": func(f *File) { f.Ways[3].Link = "B" },
+	} {
+		var f File
+		if err := json.Unmarshal(data, &f); err != nil {
+			t.Fatal(err)
+		}
+		edit(&f)
+		bad, _ := json.Marshal(f)
+		if _, _, err := Load(bad); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: %v", want, err)
+		}
+	}
+}
+
+// A saffron-city map's pads survive saving, and bad pads are refused.
+func TestPadsFile(t *testing.T) {
+	d := gen(t, Options{Seed: 3, Layout: Saffron, TrapPads: 1, OneWay: Float(0.3)})
+	data, _ := Marshal(d, 5)
+	back, _, err := Load(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(back.Links, d.Links) || !reflect.DeepEqual(back.Rooms, d.Rooms) {
+		t.Fatalf("pads %+v, want %+v", back.Links, d.Links)
+	}
+	trap := len(d.Links) - 1
+	for want, edit := range map[string]func(f *File){
+		"repeated label":  func(f *File) { f.Pads[1].Label = "a" },
+		"joins rooms":     func(f *File) { f.Pads[0].To = f.Pads[0].From },
+		"isn't on room":   func(f *File) { f.Pads[0].FromSquare = [2]int{0, 0} },
+		"isn't on room ":  func(f *File) { f.Pads[0].ToSquare = [2]int{0, 0} },
+		"must go one way": func(f *File) { f.Pads[trap].OneWay = false },
+		"at most 52":      func(f *File) { f.Pads = make([]Link, 53) },
 	} {
 		var f File
 		if err := json.Unmarshal(data, &f); err != nil {

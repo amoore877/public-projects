@@ -111,7 +111,7 @@ Today a map has one way in: the entrance (G5). Real dungeons have back doors, st
   - **Plain maps** (one edge entrance) print exactly as before. The "Ways in and out" section and the `(A)` labels appear only when there's more to say.
   - **File version 2** stores the ways. Version 1 files load with the entrance as way A, found from the corridor on the map's edge.
 
-### Layout: saffron-city
+### Layout: saffron-city, built as milestone 7
 
 - **G27. `--layout`** picks how rooms are joined. `rooms` (the default) is everything above. `saffron-city` has no corridors at all: every room is a sealed chamber, and the only way between rooms is by teleport pad. It builds on the teleport circles from G22–G25.
   - **Rooms** are placed as usual (BSP, sizing G8–G10, shapes and symmetry later), but nothing is dug between them, so they can sit closer: one square of rock between walls is enough.
@@ -128,6 +128,18 @@ Today a map has one way in: the entrance (G5). Real dungeons have back doors, st
 
   Pads sit on floor squares that aren't under the room's number, at least one square apart.
 - **G29. Options that don't apply.** With `saffron-city`, the corridor options `--winding`, `--merge`, `--deadends`, `--loops`, `--shortcuts` and `--service` are refused with a message saying so; they're for `--layout rooms`. The JSON file (G26) stores pads as ways of kind `teleport`, with a `oneWay` flag.
+
+- **As built.**
+  - **Spacing.** BSP leaves already leave exactly one square of rock between walls, so saffron-city rooms are placed exactly as corridor maps' are. The same seed and sizing give the same rooms in both layouts.
+  - **The tree** takes the rooms in a random order, and links each one to a random earlier room that still has space for a pad. Rooms of 4 squares or fewer hold only one pad, so they go last and end up as leaves.
+  - **Extra links.** `--connect` defaults to 0.25 here and means round(connect × rooms) extra links between random pairs, capped to fit 52 labels. Without extra links there's no loop, so no link can be one-way.
+  - **One-way** defaults to 0.1 ("only a small amount"). It's a target: round(share × links) links are tried in random order, each in both directions, and kept only if every room can still reach the entrance and be reached from it. So a pure tree stays two-way.
+  - **Trap pads** come from the deepest rooms first. They all arrive on one shared square in the entrance room, kept before the tree is built so a small entrance room still fits. It shows as `!` on the map, and the entrance's key line says "o ← 9 (trap), arriving at !".
+  - **Key wording.** Two-way pads read `a ↔ 3`. The sending end of a one-way pad reads `d → 5 (one-way)`, and the arriving end reads `d ← 2 (one-way)`. In SVG, the arriving end is a dashed circle and the sending end has a small arrow.
+  - **Labels** run in room order, so the network reads down the key, with traps last. The header says `saffron-city`.
+  - **The remake line** for saffron-city starts `dungen --layout saffron-city` and leaves out the corridor options.
+  - **File version 3.** Links are stored in their own `pads` list (label, from, to, both squares, one-way, trap), not as ways as first planned, because pads have their own labels. Versions 1 and 2 still load.
+  - **Other ways.** Edge ways and in-room ways work as before. Teleport ways (G22) are placed after the pads, so they go by pad depth.
 
 ### Shapes and symmetry
 
@@ -178,7 +190,7 @@ The editor comes in two forms over one shared core (G20): a local web page first
 | 4. ✅ Hallway style | G11–G12 | Cost tuning; tests assert bend counts for `--winding 0` and growth with higher values. |
 | 5. ✅ Connectedness | G13–G14 | Typed passages, secret and service doors in text, SVG, and key. |
 | 6. ✅ Ways in and out | G22–G26 | Edge and in-room ways, kinds and marks, labels and key section, file version 2. |
-| 7. Layout: saffron-city | G27–G29 | Needs teleports from 6. Tests: every room is reachable from the entrance, and the entrance from every room, at any `--one-way`; no corridors on the map. |
+| 7. ✅ Layout: saffron-city | G27–G29 | Needs teleports from 6. Tests: every room is reachable from the entrance, and the entrance from every room, at any `--one-way`; no corridors on the map. |
 | 8. Shapes | G15, G17 | Mask, strictness; invariant tests per shape (rooms inside at strict 1). |
 | 9. Symmetry | G16, G17 | Tests: at strict 1 the map equals its own mirror. |
 | 10. Presets | G19 | `crypt`, `warren`, `palace`, `keep`; then plan more. |
@@ -197,9 +209,9 @@ Settled 2026-11-28:
 - **Way labels:** letters A, B, C…, with the main entrance as A (G25).
 - **Teleports and depth:** a linked teleport pair counts as a route for depth (G25).
 - **Placement by depth:** down ways go to deep rooms and up ways to shallow ones automatically (G23).
+- **Saffron-city one-way default:** a small share, `--one-way 0.1` (G27).
+- **Pad partners:** random rooms, not neighbours on the map (G27).
 
 ## Open questions
 
 1. **More presets.** Which styles come after `crypt`, `warren`, `palace` and `keep`?
-2. **One-way default.** With `saffron-city`, should some pads be one-way unless asked (proposed: `--one-way 0.25`, since a teleport maze with only two-way pads is just a slow corridor), or none?
-3. **Pad placement.** Should link partners be rooms near each other on the map (easier to follow), or random (proposed: random, more maze-like), or a knob between the two?

@@ -60,6 +60,9 @@ func TestErrors(t *testing.T) {
 		{[]string{"--aspect", "round"}, 1, "use any, square, wide, tall"},
 		{[]string{"--winding", "2"}, 1, "winding 2: must be 0 to 1"},
 		{[]string{"--connect", "3"}, 1, "connect 3: must be 0 to 1"},
+		{[]string{"--layout", "saffron-city", "--winding", "0.5"}, 1, "saffron-city has no corridors"},
+		{[]string{"--one-way", "0.5"}, 1, "one-way is for --layout saffron-city"},
+		{[]string{"--layout", "maze"}, 1, "use rooms or saffron-city"},
 		{[]string{"--scale", "-1"}, 2, "can't be negative"},
 		{[]string{"extra"}, 2, "unexpected argument"},
 		{[]string{"--nope"}, 2, "flag provided but not defined"},
@@ -90,12 +93,14 @@ func TestPrintedCommandReproducesMap(t *testing.T) {
 		{"--size", "small", "--rooms", "12", "--fill", "0.3", "--aspect", "tall"},
 		{"--winding", "0.9", "--merge", "0.1", "--deadends", "5", "--rooms", "9"},
 		{"--connect", "0.6", "--shortcuts", "2", "--service", "0.5", "--rooms", "14", "--width", "80", "--height", "34"},
+		{"--layout", "saffron-city", "--one-way", "0.4", "--trap-pads", "2", "--rooms", "12", "--width", "80", "--height", "34", "--ways", "stairs-down"},
+		{"--layout", "saffron-city", "--entrance", "teleport", "--connect", "0"},
 		{"--ways", "edge:2,stairs-down,teleport,trapdoor", "--entrance", "shaft", "--hub", "0.5", "--rooms", "12", "--width", "80", "--height", "34"},
 	} {
 		_, out, _ := call(args...)
 		lines := strings.Split(strings.TrimSpace(out), "\n")
 		last := lines[len(lines)-1]
-		if !strings.HasPrefix(last, "dungen --seed 4242 ") {
+		if !strings.HasPrefix(last, "dungen --seed 4242 ") && !strings.HasPrefix(last, "dungen --layout saffron-city --seed 4242 ") {
 			t.Fatalf("no command line at the end:\n%s", out)
 		}
 		randomSeed = func() uint64 { return 1 } // the printed seed must win

@@ -80,6 +80,9 @@ func runGenerate(args []string, stdout, stderr io.Writer) int {
 	fs.Float64Var(&o.Service, "service", 0, "0..1: share of rooms close on the map but far apart by corridor that get a servants' passage")
 	fs.StringVar(&o.Entrance, "entrance", "edge", "edge (the room nearest the bottom edge), room:N, an in-room kind like shaft, or room:N:KIND")
 	fs.StringVar(&o.Ways, "ways", "", "more ways in and out, like edge:2,stairs-down,ladder,shaft,trapdoor,teleport,teleport-out")
+	fs.StringVar(&o.Layout, "layout", "rooms", "rooms (joined by corridors) or saffron-city (joined only by teleport pads)")
+	oneWay := fs.Float64("one-way", 0.1, "saffron-city: 0..1, share of pad links that go one way only")
+	fs.IntVar(&o.TrapPads, "trap-pads", 0, "saffron-city: one-way pads from the deepest rooms back to the entrance")
 	scale := fs.Int("scale", 5, "feet per square in the key (0 for squares)")
 	out := outputFlags(fs)
 	if ok, code := parse(fs, args, "dungen [flags]\n       dungen render [flags] FILE.json", stderr); !ok {
@@ -95,7 +98,19 @@ func runGenerate(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "dungen: seed %q: must be a whole number\n", *seed)
 		return 2
 	}
-	o.Winding, o.Merge = winding, merge
+	// Options that weren't given are left for their layout's defaults, so
+	// saffron-city can refuse corridor options only when they're asked for.
+	given := map[string]bool{}
+	fs.Visit(func(f *flag.Flag) { given[f.Name] = true })
+	if given["winding"] {
+		o.Winding = winding
+	}
+	if given["merge"] {
+		o.Merge = merge
+	}
+	if given["one-way"] {
+		o.OneWay = oneWay
+	}
 	if *connect != -1 {
 		o.Connect = connect
 	}

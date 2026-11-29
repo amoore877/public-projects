@@ -141,6 +141,12 @@ func (d *Dungeon) placeWays(rng *rand.Rand) error {
 			edges++
 		}
 	}
+	if d.Opts.IsSaffron() {
+		// The pads come before teleport ways, so those can go by depth.
+		if err := d.addPads(rng); err != nil {
+			return err
+		}
+	}
 	d.finish()
 
 	for _, w := range want {
@@ -372,6 +378,13 @@ func (d *Dungeon) pickSquares(rng *rand.Rand, i int, kind string) ([][2]int, boo
 		for _, w := range d.Ways {
 			for _, q := range w.Squares {
 				if abs(q[0]-x) <= 1 && abs(q[1]-y) <= 1 && w.Kind != "edge" {
+					return false
+				}
+			}
+		}
+		for _, l := range d.Links {
+			for _, q := range [][2]int{l.FromSquare, l.ToSquare} {
+				if abs(q[0]-x) <= 1 && abs(q[1]-y) <= 1 {
 					return false
 				}
 			}

@@ -20,6 +20,7 @@ const (
 	doorFill    = "#8a5a2b"
 	tunnelFill  = "#c9c9c9" // secret passages
 	serviceFill = "#efe3c4" // servants' passages
+	padColour   = "#6a3d9a" // teleport pads
 )
 
 // SVG draws the map as an SVG image, with the header and key under it.
@@ -27,6 +28,9 @@ func SVG(d *dungeon.Dungeon, st Style) string {
 	key := Key(d, st)
 	if showWays(d) {
 		key = append(append(key, "", "Ways in and out"), Ways(d)...)
+	}
+	if len(d.Links) > 0 {
+		key = append(append(key, "", "Teleport network"), Network(d)...)
 	}
 	w, mapH := d.W*cell, d.H*cell
 	cmd := wrapWords(d.Command(st.Scale), (w-16)/6) // 10px monospace is about 6px a character
@@ -105,6 +109,10 @@ func SVG(d *dungeon.Dungeon, st Style) string {
 	for _, w := range d.Ways {
 		drawWay(&b, w)
 	}
+	for _, l := range d.Links {
+		drawPad(&b, l, l.FromSquare, true)
+		drawPad(&b, l, l.ToSquare, false)
+	}
 
 	b.WriteString(`<g fill="#222222" font-size="13">` + "\n")
 	y := mapH + keyLine + 2
@@ -182,4 +190,28 @@ func drawWay(b *strings.Builder, w dungeon.Way) {
 	}
 	q := w.Squares[0]
 	fmt.Fprintf(b, `<text x="%d" y="%d" font-size="7" fill="#b22222">%s</text>`+"\n", q[0]*cell+cell-5, q[1]*cell+7, w.Label)
+}
+
+// drawPad draws one end of a pad link: a circle with its label, red for a
+// trap, with an arrow on the sending end of a one-way link and a dashed
+// circle on its arrival end (G28).
+func drawPad(b *strings.Builder, l dungeon.Link, q [2]int, from bool) {
+	colour := padColour
+	if l.Trap {
+		colour = "#b22222"
+	}
+	dash := ""
+	if l.OneWay && !from {
+		dash = ` stroke-dasharray="2 2"`
+	}
+	x, y := q[0]*cell, q[1]*cell
+	fmt.Fprintf(b, `<circle cx="%d" cy="%d" r="%d" fill="#f3ecfa" stroke="%s" stroke-width="1.5"%s/>`+"\n", x+cell/2, y+cell/2, cell/2-1, colour, dash)
+	label := l.Label
+	if l.Trap && !from {
+		label = "!"
+	}
+	fmt.Fprintf(b, `<text x="%d" y="%d" font-size="10" font-weight="bold" fill="%s" text-anchor="middle" dominant-baseline="central">%s</text>`+"\n", x+cell/2, y+cell/2, colour, label)
+	if l.OneWay && from {
+		fmt.Fprintf(b, `<path d="M%d %dl4 3l-4 3z" fill="%s"/>`+"\n", x+cell-3, y-1, colour)
+	}
 }

@@ -81,7 +81,9 @@ type Dungeon struct {
 	// Entrance is the index in Rooms of the main way in (G5); Ways[0].
 	Entrance int
 	// Ways are the ways in and out, A first (G22).
-	Ways     []Way          `json:"-"`
+	Ways []Way `json:"-"`
+	// Links are the teleport pad links of the saffron-city layout (G27).
+	Links    []Link         `json:"-"`
 	owner    []int          // for Wall and Door squares, the index of their room
 	rects    []Rect         // room floors by generation index, before numbering
 	halls    halls          // corridor costs while generating
@@ -130,7 +132,19 @@ type Options struct {
 	Connect   *float64 `json:"connect,omitempty"`   // 0..1: share of neighbouring rooms joined beyond a tree; nil uses Loops
 	Shortcuts int      `json:"shortcuts,omitempty"` // secret passages from the deepest rooms back toward the entrance
 	Service   float64  `json:"service,omitempty"`   // 0..1: share of near-but-far room pairs given a servants' passage
+
+	// Layout (G27): "" (or "rooms") for corridors, "saffron-city" for rooms
+	// joined only by teleport pads.
+	Layout   string   `json:"layout,omitempty"`
+	OneWay   *float64 `json:"oneWay,omitempty"`   // saffron-city: 0..1, share of pad links that go one way only (default 0.1)
+	TrapPads int      `json:"trapPads,omitempty"` // saffron-city: one-way pads back to the entrance room
 }
+
+// Saffron is the teleport-only layout's name (G27).
+const Saffron = "saffron-city"
+
+// IsSaffron reports whether the map is the teleport-only layout.
+func (o Options) IsSaffron() bool { return o.Layout == Saffron }
 
 // Float is a helper for setting Winding and Merge.
 func Float(v float64) *float64 { return &v }
@@ -178,6 +192,10 @@ func (d *Dungeon) Command(scale int) string {
 	ways := ""
 	if o.Ways != "" {
 		ways = " --ways " + o.Ways
+	}
+	if o.IsSaffron() {
+		return fmt.Sprintf("dungen --layout %s --seed %d --width %d --height %d --rooms %d --connect %g --one-way %g --trap-pads %d --min %d --max %d --fill %g --aspect %s --hub %g --hub-from %s --entrance %s%s --scale %d",
+			o.Layout, d.Seed, o.Width, o.Height, o.Rooms, *o.Connect, *o.OneWay, o.TrapPads, o.MinRoom, o.MaxRoom, o.Fill, o.Aspect, o.Hub, o.HubFrom, o.Entrance, ways, scale)
 	}
 	connect := ""
 	if o.Connect != nil {
@@ -230,11 +248,23 @@ func (o *Options) defaults() error {
 	if o.HubFrom == "" {
 		o.HubFrom = "center"
 	}
-	if o.Winding == nil {
-		o.Winding = Float(0.2)
+	if err := o.layoutDefaults(); err != nil {
+		return err
 	}
-	if o.Merge == nil {
-		o.Merge = Float(0.8)
+	if !o.IsSaffron() { // saffron-city has no corridors, so these stay unset
+		if o.Winding == nil {
+			o.Winding = Float(0.2)
+		}
+		if o.Merge == nil {
+			o.Merge = Float(0.8)
+		}
+	}
+	switch {
+	case o.IsSaffron():
+	case *o.Winding < 0 || *o.Winding > 1:
+		return fmt.Errorf("winding %g: must be 0 to 1", *o.Winding)
+	case *o.Merge < 0 || *o.Merge > 1:
+		return fmt.Errorf("merge %g: must be 0 to 1", *o.Merge)
 	}
 	switch {
 	case o.Fill < 0 || o.Fill > 1:
@@ -243,10 +273,6 @@ func (o *Options) defaults() error {
 		return fmt.Errorf("hub %g: must be -1 to 1", o.Hub)
 	case o.HubFrom != "center" && o.HubFrom != "back":
 		return fmt.Errorf("hub-from %q: use center or back", o.HubFrom)
-	case *o.Winding < 0 || *o.Winding > 1:
-		return fmt.Errorf("winding %g: must be 0 to 1", *o.Winding)
-	case *o.Merge < 0 || *o.Merge > 1:
-		return fmt.Errorf("merge %g: must be 0 to 1", *o.Merge)
 	case o.DeadEnds < 0 || o.DeadEnds > 50:
 		return fmt.Errorf("deadends %d: must be 0 to 50", o.DeadEnds)
 	case o.Connect != nil && (*o.Connect < 0 || *o.Connect > 1):
@@ -259,7 +285,7 @@ func (o *Options) defaults() error {
 	if _, ok := o.ratio(); !ok && o.Aspect != "any" {
 		return fmt.Errorf("aspect %q: use any, square, wide, tall, or a ratio from %g to %g", o.Aspect, minRatio, 1/minRatio)
 	}
-	if o.Loops == 0 && o.Connect == nil {
+	if o.Loops == 0 && o.Connect == nil && !o.IsSaffron() {
 		o.Loops = o.Rooms / 4
 	}
 	if o.Entrance == "" {
@@ -311,6 +337,9 @@ func Generate(o Options) (*Dungeon, error) {
 		l.room = i
 	}
 	d.rects = rooms
+	if o.IsSaffron() {
+		return d.saffron(rng, rooms)
+	}
 	d.halls = newHalls(rng, o, len(d.Cells))
 	for i, r := range rooms {
 		d.carveRoom(i, r)
@@ -362,6 +391,13 @@ func (d *Dungeon) finish() {
 	for _, w := range d.Ways {
 		if o, ok := byLabel[w.Link]; ok && w.Kind == "teleport" {
 			links[w.Room-1] = append(links[w.Room-1], o.Room)
+		}
+	}
+	// So do saffron-city pads, in the directions they go (G27).
+	for _, l := range d.Links {
+		links[l.From-1] = append(links[l.From-1], l.To)
+		if !l.OneWay {
+			links[l.To-1] = append(links[l.To-1], l.From)
 		}
 	}
 	for i := range d.Rooms {

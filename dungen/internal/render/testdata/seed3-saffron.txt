@@ -1,0 +1,56 @@
+dungen · seed 3 · 60×30 · 8 rooms · saffron-city · 1 square = 5 ft
+
+           ---------   ---------
+           |...a...|   |......d|
+           |...1..b|   |.......|            ---------
+   ------  |.......|   |.......|            |f.e....|
+   |e...|  ---------   |.a.2...|            |.......| -----
+   |....|              |.......|            |.....c.| |...|
+   |..4d|              |.......|            |.......| |...|
+   |....|              |c......|            |...3...| |...|
+   ------              ---------            |.......| |..f|
+                                            |.......| |g..|
+                                            |....j..| |.5.|
+                                            --------- |...|
+                        ---------                     |...|
+                        |.......|                     |...|
+                        |...b..h|                     |...|
+                        |.......|                     -----
+                        |g..6...|
+                        |.......|
+                        |.......|
+                        ---------
+
+
+
+            ----------
+            |........|             ------
+            |........|             |.!.h|
+            |.i..7...|             |..8.|
+            |........|             |.i..|
+            ----------             ---+--
+                                      E
+
+Key
+1. 35×15 ft · depth 2 · pads: a ↔ 2 · b ← 6 (one-way): ________________
+2. 35×35 ft · depth 3 · pads: a ↔ 1 · c ← 3 (one-way) · d ↔ 4: ________________
+3. 35×40 ft · depth 5 · pads: c → 2 (one-way) · e ↔ 4 · f → 5 (one-way) · j → 8, the entrance (trap): ________________
+4. 20×20 ft · depth 4 · pads: d ↔ 2 · e ↔ 3: ________________
+5. 15×50 ft · depth 2 · pads: f ← 3 (one-way) · g ↔ 6: ________________
+6. 35×30 ft · depth 1 · pads: b → 1 (one-way) · g ↔ 5 · h ↔ 8, the entrance: ________________
+7. 40×20 ft · depth 1 · pads: i ↔ 8, the entrance: ________________
+8. 20×15 ft · entrance · pads: h ↔ 6 · i ↔ 7 · j ← 3 (trap), arriving at ! · S → outside: ________________
+
+Teleport network
+a. 1 ↔ 2
+b. 6 → 1 (one-way)
+c. 3 → 2 (one-way)
+d. 2 ↔ 4
+e. 3 ↔ 4
+f. 3 → 5 (one-way)
+g. 5 ↔ 6
+h. 6 ↔ 8, the entrance
+i. 7 ↔ 8, the entrance
+j. 3 → 8, the entrance (trap)
+
+dungen --layout saffron-city --seed 3 --width 60 --height 30 --rooms 8 --connect 0.25 --one-way 0.3 --trap-pads 1 --min 3 --max 10 --fill 0 --aspect any --hub 0 --hub-from center --entrance edge --scale 5
