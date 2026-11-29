@@ -210,8 +210,12 @@ func (m *Model) key(k string) {
 		if m.grab != "" {
 			m.drop()
 		} else if w, ok := m.wayHere(); ok {
-			m.grab = w.Label
-			m.say("Moving way " + w.Label + ": move to where it goes, then g or enter")
+			if w.Kind == "edge" || w.Kind == "" {
+				m.fail(fmt.Sprintf("Way %s isn't on a room's floor, so it can't be moved", w.Label))
+			} else {
+				m.grab = w.Label
+				m.say("Moving way " + w.Label + ": move to where it goes, then g or enter")
+			}
 		} else {
 			m.fail("No way here to move")
 		}
@@ -233,12 +237,14 @@ func (m *Model) key(k string) {
 			m.fail("Nothing to undo")
 			return
 		}
+		m.stroke, m.grab = nil, ""
 		m.save("Undid the last change")
 	case "U", "ctrl+r":
 		if err := m.s.Redo(); err != nil {
 			m.fail("Nothing to redo")
 			return
 		}
+		m.stroke, m.grab = nil, ""
 		m.save("Redid it")
 	case "e":
 		m.mode = export
@@ -405,19 +411,13 @@ func roomAt(d *dungeon.Dungeon, x, y int) int {
 	return 0
 }
 
-// wayHere is the in-room way under the cursor.
+// wayHere is the way under the cursor, if any.
 func (m *Model) wayHere() (dungeon.Way, bool) {
-	for _, w := range m.d().Ways {
-		if w.Kind == "" || w.Kind == "edge" {
-			continue
-		}
-		for _, q := range w.Squares {
-			if q == [2]int{m.cx, m.cy} {
-				return w, true
-			}
-		}
+	w, ok := m.d().WayAt(m.cx, m.cy)
+	if !ok || w.Kind == "" {
+		return dungeon.Way{}, false
 	}
-	return dungeon.Way{}, false
+	return w, true
 }
 
 func wayLabel(kind string) string { return strings.ReplaceAll(kind, "-", " ") }

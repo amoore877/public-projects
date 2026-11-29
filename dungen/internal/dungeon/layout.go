@@ -64,7 +64,7 @@ func (o *Options) layoutDefaults() error {
 		o.OneWay = Float(0.1)
 	}
 	switch {
-	case *o.OneWay < 0 || *o.OneWay > 1:
+	case outOfRange(*o.OneWay, 0, 1):
 		return fmt.Errorf("one-way %g: must be 0 to 1", *o.OneWay)
 	case o.TrapPads < 0 || o.TrapPads > 20:
 		return fmt.Errorf("trap-pads %d: must be 0 to 20", o.TrapPads)

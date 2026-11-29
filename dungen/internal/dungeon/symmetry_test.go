@@ -2,6 +2,7 @@ package dungeon
 
 import (
 	"errors"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -25,6 +26,11 @@ func TestSymmetryExact(t *testing.T) {
 		{Symmetry: "quad", Shape: "octagon", Rooms: 8, Width: 60, Height: 40},
 		{Symmetry: "mirror-x", Shape: "triangle", Rooms: 7, Width: 61, Height: 34},
 		{Symmetry: "rot4", Shape: "circle", Rooms: 4, Width: 40, Height: 40},
+		{Symmetry: "rot2", Shape: "triangle", Rooms: 6, Width: 64, Height: 40, Winding: Float(0.9), DeadEnds: 3},
+		{Symmetry: "rot4", Shape: "triangle", Rooms: 4, Width: 50, Height: 50, Winding: Float(0.9), DeadEnds: 2},
+		{Symmetry: "quad", Shape: "triangle", Rooms: 4, Width: 60, Height: 44, Winding: Float(0.9), DeadEnds: 2},
+		{Symmetry: "mirror-y", Shape: "triangle", Rooms: 4, Width: 60, Height: 44, Winding: Float(0.9), DeadEnds: 2},
+		{Symmetry: "rot2", Shape: "poly:5", Rooms: 6, Width: 64, Height: 44, Winding: Float(0.9), DeadEnds: 2},
 		{Symmetry: "mirror-x", Rooms: 1, Width: 21, Height: 15},
 	}
 	for _, base := range cases {
@@ -124,5 +130,11 @@ func TestSymmetryErrors(t *testing.T) {
 	}
 	if c := gen(t, Options{Seed: 2, Symmetry: "rot2"}); !strings.Contains(c.Command(5), " --symmetry rot2 --strict 1 ") {
 		t.Errorf("command %q", c.Command(5))
+	}
+	// --loops -1 wins over --connect on symmetric maps too.
+	noLoops := gen(t, Options{Seed: 3, Symmetry: "mirror-x", Rooms: 8, Loops: -1})
+	both := gen(t, Options{Seed: 3, Symmetry: "mirror-x", Rooms: 8, Loops: -1, Connect: Float(1)})
+	if !reflect.DeepEqual(noLoops.Cells, both.Cells) {
+		t.Error("--loops -1 did not override --connect on a symmetric map")
 	}
 }

@@ -405,6 +405,7 @@ map.addEventListener("pointerup", async () => {
   }
   clearDrag();
 });
+map.addEventListener("pointercancel", () => { drag = null; clearDrag(); });
 
 function clearDrag() {
   const s = svg();

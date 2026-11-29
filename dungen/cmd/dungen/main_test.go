@@ -58,6 +58,8 @@ func TestErrors(t *testing.T) {
 		want string
 	}{
 		{[]string{"--seed", "abc"}, 2, "must be a whole number"},
+		{[]string{"--seed", "42abc"}, 2, "must be a whole number"},
+		{[]string{"--seed", "-1"}, 2, "must be a whole number"},
 		{[]string{"--format", "png"}, 2, "use text, svg or json"},
 		{[]string{"--entrance", "roof"}, 1, "use edge, room:N"},
 		{[]string{"--ways", "portal"}, 1, "unknown kind \"portal\""},
@@ -65,6 +67,8 @@ func TestErrors(t *testing.T) {
 		{[]string{"--aspect", "round"}, 1, "use any, square, wide, tall"},
 		{[]string{"--winding", "2"}, 1, "winding 2: must be 0 to 1"},
 		{[]string{"--connect", "3"}, 1, "connect 3: must be 0 to 1"},
+		{[]string{"--connect", "-1"}, 1, "connect -1: must be 0 to 1"},
+		{[]string{"--fill", "NaN"}, 1, "fill NaN: must be 0 to 1"},
 		{[]string{"--layout", "saffron-city", "--winding", "0.5"}, 1, "saffron-city has no corridors"},
 		{[]string{"--one-way", "0.5"}, 1, "one-way is for --layout saffron-city"},
 		{[]string{"--layout", "maze"}, 1, "use rooms or saffron-city"},
@@ -153,6 +157,7 @@ func TestJSONAndRender(t *testing.T) {
 	}{
 		{[]string{"render"}, 2, "give one map file"},
 		{[]string{"render", "--format", "gif", path}, 2, "use text, svg or json"},
+		{[]string{"render", "--scale", "-2", path}, 2, "can't be negative"},
 		{[]string{"render", "--nope"}, 2, "not defined"},
 		{[]string{"render", filepath.Join(dir, "missing.json")}, 1, "no such file"},
 		{[]string{"render", "main_test.go"}, 1, "not a dungen map"},

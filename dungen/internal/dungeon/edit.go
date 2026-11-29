@@ -171,7 +171,8 @@ func (d *Dungeon) paint(e Edit) error {
 	if d.wayOn(x, y) {
 		return fmt.Errorf("a way is at %d,%d; move or delete it first", x, y)
 	}
-	switch i := d.roomAt(x, y, true); {
+	i := d.roomAt(x, y, true)
+	switch {
 	case i >= 0 && d.Rooms[i].contains(x, y):
 		if c != Floor && c != Rock {
 			return fmt.Errorf("room %d's floor takes floor or rock, not %s", i+1, e.Cell)
@@ -189,6 +190,9 @@ func (d *Dungeon) paint(e Edit) error {
 		}
 	}
 	d.Cells[y*d.W+x] = c
+	if i >= 0 {
+		d.owner[y*d.W+x] = i
+	}
 	return nil
 }
 
@@ -425,13 +429,45 @@ func (d *Dungeon) unhook(rooms []int, keep map[int]bool) {
 		if d.Cells[p] != Corridor || edge[p] || keep[p] || d.openAround(x, y) > 1 {
 			continue
 		}
-		d.Cells[p] = Rock
+		fill, keepCorridor := d.crossingHidden(x, y)
+		if keepCorridor {
+			continue
+		}
+		d.Cells[p] = fill
 		for _, s := range steps {
 			if d.At(x+s[0], y+s[1]) == Corridor {
 				stubs = append(stubs, (y+s[1])*d.W+x+s[0])
 			}
 		}
 	}
+}
+
+// crossingHidden reports what cell should replace a removed corridor square
+// at x, y so any secret or servants' passage crossing straight over it stays
+// joined. If two different hidden passages cross there, keepCorridor is true.
+func (d *Dungeon) crossingHidden(x, y int) (fill Cell, keepCorridor bool) {
+	isTunnel := func(c Cell) bool { return c == Tunnel || c == SecretDoor }
+	isService := func(c Cell) bool { return c == Service || c == ServiceDoor }
+	axis := func(dx, dy int) Cell {
+		a, b := d.At(x-dx, y-dy), d.At(x+dx, y+dy)
+		switch {
+		case isTunnel(a) && isTunnel(b):
+			return Tunnel
+		case isService(a) && isService(b):
+			return Service
+		}
+		return Rock
+	}
+	h, v := axis(1, 0), axis(0, 1)
+	switch {
+	case h != Rock && v != Rock && h != v:
+		return Corridor, true
+	case h != Rock:
+		return h, false
+	case v != Rock:
+		return v, false
+	}
+	return Rock, false
 }
 
 func mapsKeys(m map[int]bool) func(func(int) bool) {
@@ -463,6 +499,9 @@ func (d *Dungeon) nearestRoom(r Rect, skip map[int]bool) int {
 func (d *Dungeon) rerollArea(area Rect, seed uint64) error {
 	if area.W < 1 || area.H < 1 {
 		return fmt.Errorf("area %d×%d is empty", area.W, area.H)
+	}
+	if area.X < 0 || area.Y < 0 || area.X+area.W > d.W || area.Y+area.H > d.H {
+		return fmt.Errorf("area %d,%d %d×%d doesn't fit on the %d×%d map", area.X, area.Y, area.W, area.H, d.W, d.H)
 	}
 	gone := map[int]bool{}
 	var idx []int
@@ -497,8 +536,23 @@ func (d *Dungeon) rerollArea(area Rect, seed uint64) error {
 	d.clearRooms(gone)
 
 	o := d.Opts
+	if o.Width == 0 {
+		o.Width = d.W
+	}
+	if o.Height == 0 {
+		o.Height = d.H
+	}
+	if o.MinRoom < 2 {
+		o.MinRoom = 3
+	}
+	if o.MaxRoom < o.MinRoom {
+		o.MaxRoom = max(10, o.MinRoom)
+	}
 	fits := func(x, y int) bool {
 		if o.mask != nil && !o.mask.roomFits(x, y) {
+			return false
+		}
+		if d.wayOn(x, y) {
 			return false
 		}
 		for _, s := range d.Rooms { // keep a square of rock from every other room's wall
@@ -632,7 +686,12 @@ func (d *Dungeon) moveWay(label string, x, y int) error {
 	if err != nil {
 		return err
 	}
-	if w.Main {
+	if w.Main && room != d.Entrance {
+		for _, l := range d.Links {
+			if l.Trap {
+				return fmt.Errorf("can't move the entrance out of room %d while trap pads lead to it", d.Entrance+1)
+			}
+		}
 		d.Entrance = room
 	}
 	w.Squares, w.Room = sq, room+1

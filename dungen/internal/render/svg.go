@@ -117,11 +117,13 @@ func SVG(d *dungeon.Dungeon, st Style) string {
 	for y := range d.H {
 		for x := range d.W {
 			if d.At(x, y) == dungeon.Corridor && d.OnEdge(x, y) {
-				mark := "E"
-				if w, ok := d.WayAt(x, y); ok && !w.Main {
-					mark = w.Label
+				if w, ok := d.WayAt(x, y); ok {
+					mark := "E"
+					if !w.Main {
+						mark = w.Label
+					}
+					fmt.Fprintf(&b, `<text x="%d" y="%d" fill="#b22222">%s</text>`+"\n", x*cell+cell/2, y*cell+cell/2, html.EscapeString(mark))
 				}
-				fmt.Fprintf(&b, `<text x="%d" y="%d" fill="#b22222">%s</text>`+"\n", x*cell+cell/2, y*cell+cell/2, mark)
 			}
 		}
 	}
@@ -212,8 +214,11 @@ func drawWay(b *strings.Builder, w dungeon.Way) {
 			fmt.Fprintf(b, `<circle cx="%d" cy="%d" r="2" fill="#6a3d9a"/>`+"\n", x+cell/2, y+cell/2)
 		}
 	}
+	if len(w.Squares) == 0 {
+		return
+	}
 	q := w.Squares[0]
-	fmt.Fprintf(b, `<text x="%d" y="%d" font-size="7" fill="#b22222">%s</text>`+"\n", q[0]*cell+cell-5, q[1]*cell+7, w.Label)
+	fmt.Fprintf(b, `<text x="%d" y="%d" font-size="7" fill="#b22222">%s</text>`+"\n", q[0]*cell+cell-5, q[1]*cell+7, html.EscapeString(w.Label))
 }
 
 // drawPad draws one end of a pad link: a circle with its label, red for a
@@ -234,7 +239,7 @@ func drawPad(b *strings.Builder, l dungeon.Link, q [2]int, from bool) {
 	if l.Trap && !from {
 		label = "!"
 	}
-	fmt.Fprintf(b, `<text x="%d" y="%d" font-size="10" font-weight="bold" fill="%s" text-anchor="middle" dominant-baseline="central">%s</text>`+"\n", x+cell/2, y+cell/2, colour, label)
+	fmt.Fprintf(b, `<text x="%d" y="%d" font-size="10" font-weight="bold" fill="%s" text-anchor="middle" dominant-baseline="central">%s</text>`+"\n", x+cell/2, y+cell/2, colour, html.EscapeString(label))
 	if l.OneWay && from {
 		fmt.Fprintf(b, `<path d="M%d %dl4 3l-4 3z" fill="%s"/>`+"\n", x+cell-3, y-1, colour)
 	}

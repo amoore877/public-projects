@@ -291,25 +291,25 @@ func (o *Options) defaults() error {
 	}
 	switch {
 	case o.IsSaffron():
-	case *o.Winding < 0 || *o.Winding > 1:
+	case outOfRange(*o.Winding, 0, 1):
 		return fmt.Errorf("winding %g: must be 0 to 1", *o.Winding)
-	case *o.Merge < 0 || *o.Merge > 1:
+	case outOfRange(*o.Merge, 0, 1):
 		return fmt.Errorf("merge %g: must be 0 to 1", *o.Merge)
 	}
 	switch {
-	case o.Fill < 0 || o.Fill > 1:
+	case outOfRange(o.Fill, 0, 1):
 		return fmt.Errorf("fill %g: must be 0 to 1", o.Fill)
-	case o.Hub < -1 || o.Hub > 1:
+	case outOfRange(o.Hub, -1, 1):
 		return fmt.Errorf("hub %g: must be -1 to 1", o.Hub)
 	case o.HubFrom != "center" && o.HubFrom != "back":
 		return fmt.Errorf("hub-from %q: use center or back", o.HubFrom)
 	case o.DeadEnds < 0 || o.DeadEnds > 50:
 		return fmt.Errorf("deadends %d: must be 0 to 50", o.DeadEnds)
-	case o.Connect != nil && (*o.Connect < 0 || *o.Connect > 1):
+	case o.Connect != nil && outOfRange(*o.Connect, 0, 1):
 		return fmt.Errorf("connect %g: must be 0 to 1", *o.Connect)
 	case o.Shortcuts < 0 || o.Shortcuts > 20:
 		return fmt.Errorf("shortcuts %d: must be 0 to 20", o.Shortcuts)
-	case o.Service < 0 || o.Service > 1:
+	case outOfRange(o.Service, 0, 1):
 		return fmt.Errorf("service %g: must be 0 to 1", o.Service)
 	}
 	if _, ok := o.ratio(); !ok && o.Aspect != "any" {
@@ -364,7 +364,7 @@ func (o *Options) shapeDefaults() error {
 	if o.Strict == nil {
 		o.Strict = Float(1)
 	}
-	if *o.Strict < 0 || *o.Strict > 1 {
+	if outOfRange(*o.Strict, 0, 1) {
 		return fmt.Errorf("strict %g: must be 0 to 1", *o.Strict)
 	}
 	if err := o.checkSymmetry(); err != nil {
@@ -690,6 +690,9 @@ func abs(n int) int {
 	}
 	return n
 }
+
+// outOfRange reports whether v is outside [lo, hi], including NaN.
+func outOfRange(v, lo, hi float64) bool { return !(v >= lo && v <= hi) }
 
 // Owner returns the room (an index into Rooms) whose wall or door is at x, y,
 // or -1 for any other square.

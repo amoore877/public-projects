@@ -2,6 +2,7 @@ package dungeon
 
 import (
 	"errors"
+	"math"
 	"reflect"
 	"strings"
 	"testing"
@@ -177,6 +178,14 @@ func TestOptionErrors(t *testing.T) {
 		"aspect \"flat\"":     {Aspect: "flat"},
 		"aspect \"9\"":        {Aspect: "9"},
 		"room must be 1 to 8": {Entrance: "room:9"},
+		"fill NaN":            {Fill: math.NaN()},
+		"hub NaN":             {Hub: math.NaN()},
+		"winding NaN":         {Winding: Float(math.NaN())},
+		"merge NaN":           {Merge: Float(math.NaN())},
+		"connect NaN":         {Connect: Float(math.NaN())},
+		"service NaN":         {Service: math.NaN()},
+		"strict NaN":          {Shape: "circle", Strict: Float(math.NaN())},
+		"one-way NaN":         {Layout: Saffron, OneWay: Float(math.NaN())},
 	} {
 		if _, err := Generate(o); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%+v: %v, want %q", o, err, want)

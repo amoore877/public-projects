@@ -51,7 +51,9 @@ func styleNames() string {
 }
 
 // expandStyle finds --style NAME in args and puts its flags in front.
+// When given more than once, the last one wins, like other flags.
 func expandStyle(args []string) ([]string, error) {
+	var preset []string
 	for i, a := range args {
 		if a == "--" {
 			break
@@ -69,10 +71,13 @@ func expandStyle(args []string) ([]string, error) {
 		if !ok {
 			continue
 		}
-		preset, found := styles[name]
+		p, found := styles[name]
 		if !found {
 			return nil, fmt.Errorf("style %q: use %s", name, styleNames())
 		}
+		preset = p
+	}
+	if preset != nil {
 		return append(slices.Clone(preset), args...), nil
 	}
 	return args, nil

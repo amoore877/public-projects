@@ -4,6 +4,7 @@ import (
 	"container/heap"
 	"math"
 	"math/rand/v2"
+	"slices"
 )
 
 // What it costs a corridor to pass through each kind of square. Reusing
@@ -56,8 +57,11 @@ func newHalls(rng *rand.Rand, o Options, cells int) halls {
 // 0.6 the corridor goes by a waypoint off to one side of the straight line,
 // which makes switchbacks.
 func (d *Dungeon) dig(rng *rand.Rand, a, b Rect) bool {
-	ax, ay := a.Center()
-	bx, by := b.Center()
+	ax, ay, okA := d.roomFloor(a)
+	bx, by, okB := d.roomFloor(b)
+	if !okA || !okB {
+		return false
+	}
 	start, goal := ay*d.W+ax, by*d.W+bx
 	if d.halls.detour > 0 {
 		mx, my := float64(ax+bx)/2, float64(ay+by)/2
@@ -70,13 +74,37 @@ func (d *Dungeon) dig(rng *rand.Rand, a, b Rect) bool {
 		if l := math.Hypot(px, py); l > 0 {
 			wx := clampInt(int(math.Round(mx+px/l*off)), 1, d.W-2)
 			wy := clampInt(int(math.Round(my+py/l*off)), 1, d.H-2)
-			if d.At(wx, wy) == Rock && d.Outside(wx, wy) == 0 && d.inRegion(wx, wy) {
-				ok := d.digPath(start, wy*d.W+wx)
-				return d.digPath(wy*d.W+wx, goal) && ok
+			if d.At(wx, wy) == Rock && d.roomAt(wx, wy, false) < 0 && d.Outside(wx, wy) == 0 && d.inRegion(wx, wy) {
+				saved := slices.Clone(d.Cells)
+				if d.digPath(start, wy*d.W+wx) && d.digPath(wy*d.W+wx, goal) {
+					return true
+				}
+				copy(d.Cells, saved)
 			}
 		}
 	}
 	return d.digPath(start, goal)
+}
+
+// roomFloor returns a Floor square in r: its centre if that's floor, else
+// the floor square nearest the centre (so a pillar on the centre doesn't
+// block corridors).
+func (d *Dungeon) roomFloor(r Rect) (int, int, bool) {
+	cx, cy := r.Center()
+	if d.At(cx, cy) == Floor {
+		return cx, cy, true
+	}
+	bestX, bestY, bestD := 0, 0, math.MaxInt
+	for y := r.Y; y < r.Y+r.H; y++ {
+		for x := r.X; x < r.X+r.W; x++ {
+			if d.At(x, y) == Floor {
+				if dist := abs(x-cx) + abs(y-cy); dist < bestD {
+					bestX, bestY, bestD = x, y, dist
+				}
+			}
+		}
+	}
+	return bestX, bestY, bestD < math.MaxInt
 }
 
 // digPath digs along the cheapest path from square start to square goal,
@@ -182,6 +210,9 @@ func (d *Dungeon) squareCost(x, y int) (int, bool) {
 	}
 	switch d.At(x, y) {
 	case Rock:
+		if d.roomAt(x, y, false) >= 0 {
+			return 0, false // a pillar on a room's floor
+		}
 		return costRock, true
 	case Corridor:
 		return d.halls.corridor, true

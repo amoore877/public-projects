@@ -41,6 +41,11 @@ func TestStyles(t *testing.T) {
 	if !strings.Contains(out, "· 4 rooms") {
 		t.Errorf("--rooms before --style= doesn't win:\n%s", out)
 	}
+	_, pal, _ := call("--style", "palace", "--seed", "1")
+	_, both, _ := call("--style", "crypt", "--style", "palace", "--seed", "1")
+	if both != pal {
+		t.Error("second --style didn't win over the first")
+	}
 	for _, args := range [][]string{{"--style", "tomb"}, {"-style=tomb"}} {
 		if code, _, errOut := call(args...); code != 2 || !strings.Contains(errOut, `style "tomb": use crypt, keep, labyrinth, mine, palace, prison, sewer, temple, tower, warren, wizard`) {
 			t.Errorf("%v: %d %q", args, code, errOut)

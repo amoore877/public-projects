@@ -231,3 +231,39 @@ func TestSVGMapOnly(t *testing.T) {
 		t.Errorf("map-only SVG:\n%.300s", svg)
 	}
 }
+
+// Deleted edge ways or painted edge corridors don't render as a second 'E',
+// unreachable rooms don't show "depth -1" in Ways, and SVG escapes labels.
+func TestRenderEdgeCases(t *testing.T) {
+	d := gen(t, dungeon.Options{Seed: 3, Ways: "edge,shaft"})
+	b := d.Ways[1]
+	if err := d.Apply(dungeon.Edit{Op: "delete-way", Label: b.Label}); err != nil {
+		t.Fatal(err)
+	}
+	grid := Grid(d)
+	if ch := grid[b.Squares[0][1]][b.Squares[0][0]]; ch != '#' {
+		t.Errorf("deleted edge way rendered as %q, want '#'", ch)
+	}
+	svg := SVG(d, Style{MapOnly: true})
+	if strings.Count(svg, `>E</text>`) != 1 {
+		t.Errorf("expected exactly 1 E marker in SVG, got %d", strings.Count(svg, `>E</text>`))
+	}
+	// Unreachable room with a way shows "unreachable", not "depth -1".
+	d.Rooms[d.Ways[1].Room-1].Depth = -1
+	if ways := strings.Join(Ways(d), "\n"); strings.Contains(ways, "depth -1") || !strings.Contains(ways, "(unreachable)") {
+		t.Errorf("unreachable way wording:\n%s", ways)
+	}
+	// SVG escapes XML special characters in labels and tolerates empty Squares.
+	d.Ways[1].Label = "<B&>"
+	d.Ways = append(d.Ways, dungeon.Way{Label: "Z", Kind: "shaft", Room: 1})
+	d.Links = []dungeon.Link{{Label: "<x>", From: 1, To: 2, FromSquare: [2]int{d.Rooms[0].X, d.Rooms[0].Y}, ToSquare: [2]int{d.Rooms[1].X, d.Rooms[1].Y}}}
+	out := SVG(d, Style{Scale: 5})
+	dec := xml.NewDecoder(strings.NewReader(out))
+	for {
+		if _, err := dec.Token(); err == io.EOF {
+			break
+		} else if err != nil {
+			t.Fatalf("bad XML with special labels: %v", err)
+		}
+	}
+}

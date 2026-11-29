@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"strings"
+	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
@@ -313,12 +314,13 @@ func (m *Model) statusLine() string {
 	case note:
 		text := fmt.Sprintf("Note for room %d: %s█", m.inRoom, strings.ReplaceAll(string(m.input), "\n", "⏎"))
 		tail := "  · enter saves · esc cancels"
-		if w := ansi.StringWidth(text); w > m.w-len(tail) {
-			text = "…" + ansi.TruncateLeft(text, w-(m.w-len(tail))+1, "")
+		avail := max(1, m.w-ansi.StringWidth(tail))
+		if w := ansi.StringWidth(text); w > avail {
+			text = "…" + ansi.TruncateLeft(text, w-avail+1, "")
 		}
 		return text + styleFaint.Render(tail)
 	case confirm:
-		return styleError.Render(m.ask)
+		return ansi.Truncate(styleError.Render(m.ask), m.w, "…")
 	case wayKind:
 		var ks []string
 		for i, k := range WayKinds {
@@ -326,7 +328,7 @@ func (m *Model) statusLine() string {
 		}
 		return ansi.Truncate("Add a way here: "+strings.Join(ks, " · ")+" · any other key cancels", m.w, "…")
 	case export:
-		return "Export beside the map file: t text · s SVG · any other key cancels"
+		return ansi.Truncate("Export beside the map file: t text · s SVG · any other key cancels", m.w, "…")
 	}
 	if m.bad {
 		return ansi.Truncate(styleError.Render(m.status), m.w, "…")
@@ -400,8 +402,13 @@ func wrap(s string, width int) []string {
 			line = w
 		}
 		for ansi.StringWidth(line) > width {
-			out = append(out, ansi.Truncate(line, width, ""))
-			line = ansi.TruncateLeft(line, width, "")
+			head := ansi.Truncate(line, width, "")
+			if head == "" {
+				_, size := utf8.DecodeRuneInString(line)
+				head = line[:size]
+			}
+			out = append(out, head)
+			line = line[len(head):]
 		}
 	}
 	return append(out, line)

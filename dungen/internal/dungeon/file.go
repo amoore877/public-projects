@@ -106,18 +106,21 @@ func Load(data []byte) (*Dungeon, int, error) {
 	case f.Scale < 0:
 		return nil, 0, bad("scale %d", f.Scale)
 	}
+	w, h := len(f.Map[0]), len(f.Map)
+	if w == 0 || w > MaxWidth {
+		return nil, 0, bad("map is %d wide", w)
+	}
 	if f.Options.Shape != "" {
 		if f.Options.Strict == nil {
 			f.Options.Strict = Float(1)
 		}
-		var err error
-		if f.Options.mask, err = newShape(f.Options); err != nil || len(f.Map) != f.Options.Height || len(f.Map[0]) != f.Options.Width {
+		if f.Options.Width != w || f.Options.Height != h || outOfRange(*f.Options.Strict, 0, 1) {
 			return nil, 0, bad("shape %q doesn't fit the map", f.Options.Shape)
 		}
-	}
-	w, h := len(f.Map[0]), len(f.Map)
-	if w == 0 || w > MaxWidth {
-		return nil, 0, bad("map is %d wide", w)
+		var err error
+		if f.Options.mask, err = newShape(f.Options); err != nil {
+			return nil, 0, bad("shape %q doesn't fit the map", f.Options.Shape)
+		}
 	}
 	d := &Dungeon{W: w, H: h, Seed: f.Options.Seed, Opts: f.Options, Cells: make([]Cell, w*h), owner: make([]int, w*h), Entrance: f.Entrance - 1}
 	for y, row := range f.Map {
@@ -211,6 +214,16 @@ func (d *Dungeon) checkWays(ways []Way, entrance int) error {
 		case i > 0 && w.Main:
 			return fmt.Errorf("way %s is a second main entrance", w.Label)
 		}
+		wantSquares := 1
+		switch {
+		case w.Kind == "":
+			wantSquares = 0
+		case strings.HasPrefix(w.Kind, "stairs"):
+			wantSquares = 2
+		}
+		if len(w.Squares) != wantSquares {
+			return fmt.Errorf("way %s (%s) has %d squares, want %d", w.Label, w.Kind, len(w.Squares), wantSquares)
+		}
 		r := d.Rooms[w.Room-1]
 		for _, q := range w.Squares {
 			x, y := q[0], q[1]
@@ -225,7 +238,7 @@ func (d *Dungeon) checkWays(ways []Way, entrance int) error {
 		labels[w.Label] = w
 	}
 	for _, w := range ways {
-		if w.Link != "" && labels[w.Link].Kind != "teleport" {
+		if w.Link != "" && (w.Link == w.Label || labels[w.Link].Kind != "teleport") {
 			return fmt.Errorf("way %s links to %q, which isn't a teleport", w.Label, w.Link)
 		}
 	}

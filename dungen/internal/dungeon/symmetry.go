@@ -236,11 +236,14 @@ func (d *Dungeon) symCorridors(rng *rand.Rand, s *symmetry, root *node, leaves [
 		}
 	}
 	if exact {
-		d.region = s.region(rooms)
+		d.region = s.region(rooms, o.mask)
 	}
-	loops := max(o.Loops, 0)
+	loops := o.Loops
+	if loops > 0 {
+		loops = (loops + k - 1) / k
+	}
 	if root != nil {
-		d.corridors(rng, root, leaves, rooms[:m], (loops+k-1)/k, joined, link)
+		d.corridors(rng, root, leaves, rooms[:m], loops, joined, link)
 	}
 	if m > 0 {
 		a := s.nearestMiddle(rooms[:m])
@@ -324,8 +327,9 @@ func (s *symmetry) middle() []int {
 }
 
 // region is where the part's corridors may go: the part, the axis squares
-// between it and its copies, the middle, and the middle room.
-func (s *symmetry) region(rooms []Rect) []bool {
+// between it and its copies, the middle, and the middle room. At strict 1
+// with a --shape, every copy of a square must also lie inside the outline.
+func (s *symmetry) region(rooms []Rect, mask *shape) []bool {
 	reg := make([]bool, s.w*s.h)
 	mark := func(r Rect) {
 		for y := max(r.Y, 0); y < min(r.Y+r.H, s.h); y++ {
@@ -348,13 +352,27 @@ func (s *symmetry) region(rooms []Rect) []bool {
 		c := rooms[len(rooms)-1]
 		mark(Rect{c.X - 1, c.Y - 1, c.W + 2, c.H + 2})
 	}
+	if mask != nil && mask.strict == 1 {
+		for p, ok := range reg {
+			if !ok {
+				continue
+			}
+			x, y := p%s.w, p/s.w
+			for _, t := range s.ts {
+				if mask.outside(t(x, y)) > 0 {
+					reg[p] = false
+					break
+				}
+			}
+		}
+	}
 	return reg
 }
 
 // copyParts copies every corridor and door in the part's region to each
 // copy of it: rock becomes corridor and wall becomes door.
 func (d *Dungeon) copyParts(s *symmetry) {
-	reg := s.region(d.rects)
+	reg := s.region(d.rects, d.Opts.mask)
 	for p, c := range d.Cells {
 		if !reg[p] || (c != Corridor && c != Door) {
 			continue

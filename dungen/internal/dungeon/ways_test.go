@@ -100,12 +100,18 @@ func TestWayErrors(t *testing.T) {
 		`unknown kind "portal"`: {Ways: "portal"},
 		"needs a count":         {Ways: "edge:0"},
 		"at most 25":            {Ways: "teleport:13"},
+		"too many ways":         {Ways: "teleport:9223372036854775807"},
 		"room must be 1 to 8":   {Entrance: "room:0:shaft"},
 		"use edge, room:N":      {Entrance: "room:2:edge"},
 	} {
 		if _, err := Generate(o); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%+v: %v, want %q", o, err, want)
 		}
+	}
+	// Linked teleports are never placed in the entrance room, so a 2-room
+	// map has nowhere for a pair.
+	if _, err := Generate(Options{Seed: 1, Rooms: 2, Width: 30, Height: 16, Ways: "teleport"}); !errors.Is(err, ErrNoRoom) {
+		t.Errorf("2-room teleport: %v", err)
 	}
 	// No space: tiny rooms packed with ways.
 	_, err := Generate(Options{Seed: 1, Rooms: 2, Width: 14, Height: 12, MinRoom: 2, MaxRoom: 2, Ways: "shaft:12"})

@@ -109,6 +109,10 @@ func Ways(d *dungeon.Dungeon) []string {
 			parts = append(parts, "entrance")
 		}
 		room := d.Rooms[w.Room-1]
+		depth := fmt.Sprintf("depth %d", room.Depth)
+		if room.Depth < 0 {
+			depth = "unreachable"
+		}
 		switch {
 		case w.Kind == "edge":
 			parts = append(parts, fmt.Sprintf("edge, %s, into room %d", sides[w.Side], w.Room))
@@ -116,9 +120,9 @@ func Ways(d *dungeon.Dungeon) []string {
 			parts = append(parts, fmt.Sprintf("room %d", w.Room))
 		case w.Link != "":
 			o := byLabel[w.Link]
-			parts = append(parts, fmt.Sprintf("%s · room %d (depth %d) ↔ %s in room %d", wayName(w.Kind), w.Room, room.Depth, o.Label, o.Room))
+			parts = append(parts, fmt.Sprintf("%s · room %d (%s) ↔ %s in room %d", wayName(w.Kind), w.Room, depth, o.Label, o.Room))
 		default:
-			parts = append(parts, fmt.Sprintf("%s · room %d (depth %d)", wayName(w.Kind), w.Room, room.Depth))
+			parts = append(parts, fmt.Sprintf("%s · room %d (%s)", wayName(w.Kind), w.Room, depth))
 		}
 		out = append(out, w.Label+". "+strings.Join(parts, " · "))
 	}
@@ -131,10 +135,12 @@ func glyph(d *dungeon.Dungeon, x, y int) byte {
 		return '.'
 	case dungeon.Corridor:
 		if d.OnEdge(x, y) {
-			if w, ok := d.WayAt(x, y); ok && !w.Main {
+			if w, ok := d.WayAt(x, y); ok {
+				if w.Main {
+					return 'E' // the way in
+				}
 				return w.Label[0]
 			}
-			return 'E' // the way in
 		}
 		return '#'
 	case dungeon.Door:

@@ -118,9 +118,11 @@ func runGenerate(args []string, stdout, stderr io.Writer) int {
 	}
 	if *seed == "" {
 		o.Seed = randomSeed()
-	} else if _, err := fmt.Sscan(*seed, &o.Seed); err != nil {
+	} else if s, err := strconv.ParseUint(*seed, 10, 64); err != nil {
 		fmt.Fprintf(stderr, "dungen: seed %q: must be a whole number\n", *seed)
 		return 2
+	} else {
+		o.Seed = s
 	}
 	// Options that weren't given are left for their layout's defaults, so
 	// saffron-city can refuse corridor options only when they're asked for.
@@ -138,7 +140,7 @@ func runGenerate(args []string, stdout, stderr io.Writer) int {
 	if given["one-way"] {
 		o.OneWay = oneWay
 	}
-	if *connect != -1 {
+	if given["connect"] {
 		o.Connect = connect
 	}
 	if *scale < 0 {
@@ -170,6 +172,16 @@ func runRender(args []string, stdout, stderr io.Writer) int {
 	if !validFormat(*out.format, stderr) {
 		return 2
 	}
+	scaleSet := false
+	fs.Visit(func(f *flag.Flag) {
+		if f.Name == "scale" {
+			scaleSet = true
+		}
+	})
+	if scaleSet && *scale < 0 {
+		fmt.Fprintln(stderr, "dungen: scale can't be negative")
+		return 2
+	}
 	data, err := os.ReadFile(fs.Arg(0))
 	if err != nil {
 		fmt.Fprintln(stderr, "dungen:", err)
@@ -180,7 +192,7 @@ func runRender(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "dungen: %s: %v\n", fs.Arg(0), err)
 		return 1
 	}
-	if *scale < 0 {
+	if !scaleSet {
 		*scale = fileScale
 	}
 	return write(d, render.Style{Scale: *scale, Depth: *out.depth}, out, stdout, stderr)
@@ -249,6 +261,7 @@ func runServe(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "dungen:", err)
 		return 1
 	}
+	defer ln.Close()
 	fmt.Fprintf(stdout, "Editing %s at http://%s/ (Ctrl-C to stop; every change is saved)\n", fs.Arg(0), ln.Addr())
 	if err := serveHTTP(ln, web.New(s)); err != nil && !errors.Is(err, net.ErrClosed) {
 		fmt.Fprintln(stderr, "dungen:", err)

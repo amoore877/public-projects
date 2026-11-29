@@ -95,6 +95,9 @@ func TestLoadRefusesBadWays(t *testing.T) {
 		"isn't a corridor":       func(f *File) { f.Ways[1].Squares[0] = [2]int{5, 5} },
 		"isn't on room":          func(f *File) { f.Ways[2].Squares[0] = [2]int{0, 0} },
 		"which isn't a teleport": func(f *File) { f.Ways[3].Link = "B" },
+		"has 0 squares, want 1":  func(f *File) { f.Ways[0].Squares = nil },
+		"has 1 squares, want 2":  func(f *File) { f.Ways[4].Squares = f.Ways[4].Squares[:1] },
+		"links to \"D\"":         func(f *File) { f.Ways[3].Link = f.Ways[3].Label },
 	} {
 		var f File
 		if err := json.Unmarshal(data, &f); err != nil {
@@ -163,6 +166,17 @@ func TestShapeFile(t *testing.T) {
 	bad, _ = json.Marshal(f)
 	if _, _, err := Load(bad); err == nil {
 		t.Error("bad shape loaded")
+	}
+	// Negative width or out-of-range strictness must fail cleanly, not panic.
+	f.Options.Width, f.Options.Shape, f.Options.Strict = -10, "circle", Float(1)
+	bad, _ = json.Marshal(f)
+	if _, _, err := Load(bad); err == nil || !strings.Contains(err.Error(), "doesn't fit the map") {
+		t.Errorf("negative width: %v", err)
+	}
+	f.Options.Width, f.Options.Shape, f.Options.Strict = 60, "circle", Float(2)
+	bad, _ = json.Marshal(f)
+	if _, _, err := Load(bad); err == nil || !strings.Contains(err.Error(), "doesn't fit the map") {
+		t.Errorf("bad strict: %v", err)
 	}
 }
 

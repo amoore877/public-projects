@@ -19,6 +19,7 @@ func TestSaffronCity(t *testing.T) {
 		{Rooms: 20, Width: 100, Height: 44, Connect: Float(0.6), TrapPads: 3},
 		{Rooms: 30, Width: 120, Height: 60, Size: "small", Connect: Float(0)},
 		{Rooms: 12, Width: 80, Height: 34, Entrance: "shaft", Hub: 0.6, Ways: "edge,stairs-down,teleport"},
+		{Rooms: 12, Width: 80, Height: 34, Ways: "edge:3"},
 	}
 	oneWayLinks := 0
 	for _, base := range sizes {

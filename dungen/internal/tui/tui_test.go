@@ -378,6 +378,27 @@ func TestWays(t *testing.T) {
 	if !m.bad {
 		t.Fatal("x on rock")
 	}
+	// Edge ways show in the panel, can't be moved with g, and non-main ones
+	// can be deleted with x.
+	em, _ := open(t, dungeon.Options{Seed: 3, Ways: "edge"})
+	ew := em.d().Ways[1]
+	em.cx, em.cy = ew.Squares[0][0], ew.Squares[0][1]
+	if got := screen(em); !strings.Contains(got, "Way B here: edge") {
+		t.Fatalf("edge way not shown:\n%s", got)
+	}
+	press(em, "g")
+	if !em.bad || em.grab != "" || !strings.Contains(em.status, "can't be moved") {
+		t.Fatalf("g on edge way: bad=%v grab=%q status=%q", em.bad, em.grab, em.status)
+	}
+	press(em, "x", "y")
+	if len(em.d().Ways) != 1 {
+		t.Fatalf("edge way not deleted: %+v", em.d().Ways)
+	}
+	// Undo clears an in-progress stroke or grabbed way.
+	press(em, "b", "[down]", "u")
+	if em.stroke != nil {
+		t.Fatal("undo kept stroke")
+	}
 }
 
 func TestUndoRedoAndExport(t *testing.T) {
@@ -501,6 +522,24 @@ func TestStyles(t *testing.T) {
 	}
 	if w := wrap("abcdefghij kl", 4); strings.Join(w, "|") != "abcd|efgh|ij|kl" {
 		t.Errorf("wrap long word: %q", w)
+	}
+	if w := wrap("aaa🔥b", 4); strings.Join(w, "|") != "aaa|🔥b" {
+		t.Errorf("wrap wide rune: %q", w)
+	}
+	// Export and confirm status lines fit a 60-column terminal.
+	m60, _ := open(t, dungeon.Options{Seed: 3})
+	m60.Update(tea.WindowSizeMsg{Width: 60, Height: 14})
+	press(m60, "e")
+	for _, l := range strings.Split(screen(m60), "\n") {
+		if w := ansi.StringWidth(l); w > 60 {
+			t.Errorf("export line %d wide (>60): %q", w, l)
+		}
+	}
+	press(m60, "[esc]", "x")
+	for _, l := range strings.Split(screen(m60), "\n") {
+		if w := ansi.StringWidth(l); w > 60 {
+			t.Errorf("confirm line %d wide (>60): %q", w, l)
+		}
 	}
 	if capital("") != "" {
 		t.Error("capital")

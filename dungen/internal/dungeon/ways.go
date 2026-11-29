@@ -66,11 +66,18 @@ func parseWays(spec string) ([]wanted, int, error) {
 		if !validKind(kind) {
 			return nil, 0, fmt.Errorf("ways %q: unknown kind %q; use %s", spec, kind, strings.Join(Kinds, ", "))
 		}
-		out = append(out, wanted{kind, n})
-		total += n
+		add := n
 		if kind == "teleport" {
-			total += n // two circles a pair
+			if n > MaxWays {
+				return nil, 0, fmt.Errorf("ways %q: too many ways; a map can have at most %d with the entrance", spec, MaxWays-1)
+			}
+			add = 2 * n // two circles a pair
 		}
+		if add > MaxWays || total > MaxWays-add {
+			return nil, 0, fmt.Errorf("ways %q: too many ways; a map can have at most %d with the entrance", spec, MaxWays-1)
+		}
+		out = append(out, wanted{kind, n})
+		total += add
 	}
 	return out, total, nil
 }
@@ -251,8 +258,11 @@ func (d *Dungeon) placeTeleportPair(rng *rand.Rand) error {
 	deep := d.roomsFor(rng, "stairs-down")
 	shallow := d.roomsFor(rng, "stairs-up") // rooms with a way, like the entrance, last
 	for _, a := range deep {
+		if a == d.Entrance {
+			continue
+		}
 		for _, b := range shallow {
-			if a == b {
+			if a == b || b == d.Entrance {
 				continue
 			}
 			sa, okA := d.pickSquares(rng, a, "teleport")
@@ -350,7 +360,17 @@ func (d *Dungeon) edgeRun(i int, side string) (door int, run []int, edge int, ok
 		if x < 0 || y < 0 || x >= d.W || y >= d.H {
 			break
 		}
-		if c := d.At(x, y); c != Rock && c != Corridor {
+		c := d.At(x, y)
+		if d.Opts.IsSaffron() {
+			if c != Rock {
+				return 0, nil, 0, false
+			}
+			for _, s := range steps {
+				if n := d.At(x+s[0], y+s[1]); n == Corridor || n == Door {
+					return 0, nil, 0, false
+				}
+			}
+		} else if c != Rock && c != Corridor {
 			return 0, nil, 0, false
 		}
 		run = append(run, y*d.W+x)

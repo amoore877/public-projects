@@ -354,3 +354,153 @@ func TestRerollBesideHiddenPassages(t *testing.T) {
 		}
 	}
 }
+
+// Painting rock pillars on room floors (including centres) never lets a
+// re-roll turn a room's floor into a corridor, and the map stays loadable.
+func TestRerollWithPillars(t *testing.T) {
+	for _, winding := range []float64{0.2, 0.9} {
+		d := gen(t, Options{Seed: 7, Rooms: 8, Width: 70, Height: 34, Winding: Float(winding)})
+		for _, r := range d.Rooms {
+			cx, cy := r.Center()
+			apply(t, d, Edit{Op: "paint", X: cx, Y: cy, Cell: "rock"})
+		}
+		for n := 1; n <= len(d.Rooms); n++ {
+			apply(t, d, Edit{Op: "reroll-room", Room: n, Seed: uint64(n + 50)})
+			reachable(t, d, "reroll-room with pillars")
+			data, err := Marshal(d, 5)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, _, err := Load(data); err != nil {
+				t.Fatalf("winding %g room %d: saved map failed Load: %v", winding, n, err)
+			}
+		}
+	}
+	// A room filled completely with rock pillars can't be dug to; reroll
+	// refuses cleanly without corrupting the map.
+	d := gen(t, Options{Seed: 3, Rooms: 4, Width: 40, Height: 20})
+	target := 0
+	if d.Entrance == 0 {
+		target = 1
+	}
+	r := d.Rooms[target]
+	for y := r.Y; y < r.Y+r.H; y++ {
+		for x := r.X; x < r.X+r.W; x++ {
+			apply(t, d, Edit{Op: "paint", X: x, Y: y, Cell: "rock"})
+		}
+	}
+	before := d.Clone()
+	if err := d.Apply(Edit{Op: "reroll-room", Room: target + 1, Seed: 1}); err == nil {
+		t.Fatal("re-rolled a room with no floor")
+	}
+	if !reflect.DeepEqual(before, d) {
+		t.Fatal("refused pillar reroll changed the map")
+	}
+}
+
+// Re-rolling an area checks map bounds, doesn't overwrite existing ways, and
+// works even if the loaded file left room sizing options at zero.
+func TestRerollAreaBoundsAndWays(t *testing.T) {
+	d := gen(t, Options{Seed: 4, Shape: "circle", Rooms: 6, Width: 50, Height: 30, Ways: "edge:2"})
+	for _, e := range []Edit{
+		{Op: "reroll-area", X: -1, Y: 0, W: 20, H: 20, Seed: 1},
+		{Op: "reroll-area", X: 0, Y: -1, W: 20, H: 20, Seed: 1},
+		{Op: "reroll-area", X: 10, Y: 0, W: 50, H: 20, Seed: 1},
+		{Op: "reroll-area", X: 0, Y: 10, W: 20, H: 25, Seed: 1},
+	} {
+		if err := d.Apply(e); err == nil || !strings.Contains(err.Error(), "doesn't fit") {
+			t.Errorf("out-of-bounds %+v: %v", e, err)
+		}
+	}
+	// Re-rolling a map with an edge way keeps every surviving way loadable.
+	for seed := range uint64(15) {
+		m := gen(t, Options{Seed: seed, Rooms: 8, Width: 70, Height: 34, Ways: "edge:2"})
+		area := Rect{0, 0, 70, 18}
+		if m.Rooms[m.Entrance].Y < 18 {
+			continue
+		}
+		if err := m.Apply(Edit{Op: "reroll-area", X: area.X, Y: area.Y, W: area.W, H: area.H, Seed: seed + 1}); err == nil {
+			data, err := Marshal(m, 5)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, _, err := Load(data); err != nil {
+				t.Fatalf("seed %d: reroll-area corrupted ways: %v", seed, err)
+			}
+		}
+	}
+	// Zeroed sizing options on a loaded map still produce valid rooms.
+	plain := gen(t, Options{Seed: 3, Rooms: 6, Width: 70, Height: 34})
+	plain.Opts.MinRoom, plain.Opts.MaxRoom, plain.Opts.Width, plain.Opts.Height = 0, 0, 0, 0
+	for i, r := range plain.Rooms {
+		if i != plain.Entrance {
+			if err := plain.Apply(Edit{Op: "reroll-area", X: r.X - 1, Y: r.Y - 1, W: r.W + 2, H: r.H + 2, Seed: 1}); err == nil {
+				data, _ := Marshal(plain, 5)
+				if _, _, err := Load(data); err != nil {
+					t.Fatalf("zeroed opts reroll-area failed Load: %v", err)
+				}
+			}
+			break
+		}
+	}
+}
+
+// Re-rolling a room never severs a secret or servants' passage that crossed
+// a removed corridor stub.
+func TestUnhookPreservesHiddenCrossings(t *testing.T) {
+	for seed := range uint64(25) {
+		m := gen(t, Options{Seed: seed, Rooms: 14, Width: 80, Height: 34, Shortcuts: 2, Service: 0.8, Loops: -1})
+		for n := 1; n <= len(m.Rooms); n++ {
+			c := m.Clone()
+			if c.Apply(Edit{Op: "reroll-room", Room: n, Seed: seed*100 + uint64(n)}) != nil {
+				continue
+			}
+			for _, r := range c.Rooms {
+				for _, x := range r.Doors {
+					if x.Kind != "" && len(x.To) == 0 {
+						t.Fatalf("seed %d reroll room %d: severed %s door on room %d", seed, n, x.Kind, r.Num)
+					}
+				}
+			}
+		}
+	}
+}
+
+// Moving an in-room main entrance to another room is refused when trap pads
+// lead to the entrance, so the saved file stays valid; moving it within the
+// entrance room still works.
+func TestMoveEntranceWithTrapPads(t *testing.T) {
+	d := gen(t, Options{Seed: 3, Layout: Saffron, Entrance: "shaft", TrapPads: 2, Rooms: 8, Width: 70, Height: 34})
+	other := 0
+	if d.Entrance == 0 {
+		other = 1
+	}
+	r := d.Rooms[other]
+	for y := r.Y; y < r.Y+r.H; y++ {
+		for x := r.X; x < r.X+r.W; x++ {
+			if !d.wayOn(x, y) && d.At(x, y) == Floor {
+				err := d.Apply(Edit{Op: "move-way", Label: "A", X: x, Y: y})
+				if err == nil || !strings.Contains(err.Error(), "trap pads") {
+					t.Fatalf("moving entrance away from trap pads: %v", err)
+				}
+				goto sameRoom
+			}
+		}
+	}
+	t.Fatal("no free floor in other room")
+sameRoom:
+	er := d.Rooms[d.Entrance]
+	for y := er.Y; y < er.Y+er.H; y++ {
+		for x := er.X; x < er.X+er.W; x++ {
+			if !d.wayOn(x, y) && d.At(x, y) == Floor {
+				apply(t, d, Edit{Op: "move-way", Label: "A", X: x, Y: y})
+				data, _ := Marshal(d, 5)
+				if _, _, err := Load(data); err != nil {
+					t.Fatalf("moved within entrance room failed Load: %v", err)
+				}
+				return
+			}
+		}
+	}
+	t.Fatal("no free floor in entrance room")
+}
