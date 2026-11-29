@@ -69,7 +69,7 @@ func (d *Dungeon) dig(rng *rand.Rand, a, b Rect) {
 		if l := math.Hypot(px, py); l > 0 {
 			wx := clampInt(int(math.Round(mx+px/l*off)), 1, d.W-2)
 			wy := clampInt(int(math.Round(my+py/l*off)), 1, d.H-2)
-			if d.At(wx, wy) == Rock {
+			if d.At(wx, wy) == Rock && d.Outside(wx, wy) == 0 {
 				d.digPath(start, wy*d.W+wx)
 				d.digPath(wy*d.W+wx, goal)
 				return
@@ -162,6 +162,21 @@ func (d *Dungeon) cost(x, y int) (int, bool) {
 	if x <= 0 || y <= 0 || x >= d.W-1 || y >= d.H-1 {
 		return 0, false
 	}
+	c, ok := d.squareCost(x, y)
+	if m := d.Opts.mask; ok && m != nil && d.At(x, y) == Rock {
+		// Outside the --shape outline: closed at strict 1, dearer the
+		// stricter below that (G17).
+		if out := m.outside(x, y); out > 0 {
+			if m.strict == 1 {
+				return 0, false
+			}
+			c += int(math.Round(m.strict * 30))
+		}
+	}
+	return c, ok
+}
+
+func (d *Dungeon) squareCost(x, y int) (int, bool) {
 	if d.private != nil {
 		return d.private.cost(d, x, y)
 	}
@@ -233,7 +248,7 @@ func (d *Dungeon) spur(p int, s [2]int, length int) []int {
 	var path []int
 	for range length {
 		x, y = x+s[0], y+s[1]
-		if x <= 1 || y <= 1 || x >= d.W-2 || y >= d.H-2 || d.At(x, y) != Rock {
+		if x <= 1 || y <= 1 || x >= d.W-2 || y >= d.H-2 || d.At(x, y) != Rock || d.Outside(x, y) > 0 {
 			return nil
 		}
 		for _, t := range steps {

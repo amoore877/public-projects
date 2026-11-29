@@ -16,6 +16,9 @@ func Header(d *dungeon.Dungeon) string {
 	if d.Opts.IsSaffron() {
 		h += " · " + dungeon.Saffron
 	}
+	if d.Opts.Shape != "" {
+		h += " · " + d.Opts.Shape
+	}
 	return h
 }
 

@@ -83,6 +83,8 @@ func runGenerate(args []string, stdout, stderr io.Writer) int {
 	fs.StringVar(&o.Layout, "layout", "rooms", "rooms (joined by corridors) or saffron-city (joined only by teleport pads)")
 	oneWay := fs.Float64("one-way", 0.1, "saffron-city: 0..1, share of pad links that go one way only")
 	fs.IntVar(&o.TrapPads, "trap-pads", 0, "saffron-city: one-way pads from the deepest rooms back to the entrance")
+	fs.StringVar(&o.Shape, "shape", "rect", "outline the rooms keep inside: rect, circle, triangle, diamond, hexagon, octagon, cross, or poly:N")
+	strict := fs.Float64("strict", 1, "0..1: how strictly rooms and corridors keep inside --shape")
 	scale := fs.Int("scale", 5, "feet per square in the key (0 for squares)")
 	out := outputFlags(fs)
 	if ok, code := parse(fs, args, "dungen [flags]\n       dungen render [flags] FILE.json", stderr); !ok {
@@ -107,6 +109,9 @@ func runGenerate(args []string, stdout, stderr io.Writer) int {
 	}
 	if given["merge"] {
 		o.Merge = merge
+	}
+	if given["strict"] {
+		o.Strict = strict
 	}
 	if given["one-way"] {
 		o.OneWay = oneWay

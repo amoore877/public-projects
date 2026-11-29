@@ -10,37 +10,69 @@ import (
 type node struct {
 	Rect
 	kids [2]*node
-	room int
+	room int  // index of its room, or -1 for a leaf with no room
+	area Rect // where its room can go: the leaf, cut back to the --shape (G15)
+	use  bool // whether a room fits in area
+}
+
+// fit works out a leaf's area for its room: the whole leaf, or with a
+// --shape, the largest rectangle of the leaf (less its square of rock on the
+// right and bottom) that a room and its walls can sit in, plus that rock.
+func (n *node) fit(o Options) {
+	n.area, n.use = n.Rect, true
+	if o.mask == nil {
+		return
+	}
+	c := o.mask.cut(Rect{n.X, n.Y, n.W - 1, n.H - 1})
+	n.area = Rect{c.X, c.Y, c.W + 1, c.H + 1}
+	n.use = c.W >= o.MinRoom+2 && c.H >= o.MinRoom+2
 }
 
 // leafMin is the smallest side a leaf can have and still hold a room of
 // MinRoom squares, its wall, and a square of rock to the next leaf.
 func leafMin(o Options) int { return o.MinRoom + 3 }
 
-// partition splits the map until there are exactly o.Rooms leaves, always
-// splitting the largest leaf that can be split, across its longer side.
+// partition splits the map until there are exactly o.Rooms leaves a room
+// fits in, always splitting the one with the largest area for its room,
+// across its longer side. Without a --shape every leaf fits a room; with
+// one, leaves outside the outline are left empty (G15).
 func partition(rng *rand.Rand, o Options) (*node, error) {
 	root := &node{Rect: Rect{0, 0, o.Width, o.Height}}
 	minSide := leafMin(o)
 	if o.Width < minSide || o.Height < minSide {
 		return nil, fmt.Errorf("%w: a %d×%d map can't hold a room of %d squares", ErrNoRoom, o.Width, o.Height, o.MinRoom)
 	}
+	root.fit(o)
 	leaves := []*node{root}
-	for len(leaves) < o.Rooms {
+	usable := 0
+	if root.use {
+		usable = 1
+	}
+	for usable < o.Rooms {
 		best := -1
 		for i, l := range leaves {
-			if l.W < 2*minSide && l.H < 2*minSide {
+			if !l.use || (l.W < 2*minSide && l.H < 2*minSide) {
 				continue
 			}
-			if best < 0 || l.W*l.H > leaves[best].W*leaves[best].H {
+			if best < 0 || l.area.W*l.area.H > leaves[best].area.W*leaves[best].area.H {
 				best = i
 			}
 		}
 		if best < 0 {
-			return nil, fmt.Errorf("%w: only %d rooms of at least %d squares fit on a %d×%d map", ErrNoRoom, len(leaves), o.MinRoom, o.Width, o.Height)
+			where := fmt.Sprintf("a %d×%d map", o.Width, o.Height)
+			if o.mask != nil {
+				where = fmt.Sprintf("the %s on a %d×%d map", o.Shape, o.Width, o.Height)
+			}
+			return nil, fmt.Errorf("%w: only %d rooms of at least %d squares fit in %s", ErrNoRoom, usable, o.MinRoom, where)
 		}
 		l := leaves[best]
 		l.split(rng, minSide, o)
+		usable--
+		for _, k := range l.kids {
+			if k.fit(o); k.use {
+				usable++
+			}
+		}
 		leaves[best] = l.kids[0]
 		leaves = append(leaves, l.kids[1])
 	}
@@ -111,6 +143,9 @@ func (n *node) join(rooms []Rect, link func(a, b int)) {
 	best, bestA, bestB := -1, 0, 0
 	for _, a := range n.kids[0].leaves(nil) {
 		for _, b := range n.kids[1].leaves(nil) {
+			if a.room < 0 || b.room < 0 {
+				continue
+			}
 			ax, ay := rooms[a.room].Center()
 			bx, by := rooms[b.room].Center()
 			if d := abs(ax-bx) + abs(ay-by); best < 0 || d < best {
@@ -118,7 +153,9 @@ func (n *node) join(rooms []Rect, link func(a, b int)) {
 			}
 		}
 	}
-	link(bestA, bestB)
+	if best >= 0 {
+		link(bestA, bestB)
+	}
 }
 
 // placeRoom picks a room inside leaf l: one square in from its top and left

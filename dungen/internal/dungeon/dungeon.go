@@ -138,6 +138,12 @@ type Options struct {
 	Layout   string   `json:"layout,omitempty"`
 	OneWay   *float64 `json:"oneWay,omitempty"`   // saffron-city: 0..1, share of pad links that go one way only (default 0.1)
 	TrapPads int      `json:"trapPads,omitempty"` // saffron-city: one-way pads back to the entrance room
+
+	// Shape (G15, G17): "" (or "rect") for the whole map, or an outline the
+	// rooms keep inside, as strictly as Strict says (default 1).
+	Shape  string   `json:"shape,omitempty"`
+	Strict *float64 `json:"strict,omitempty"`
+	mask   *shape   // worked out from Shape by defaults
 }
 
 // Saffron is the teleport-only layout's name (G27).
@@ -179,10 +185,21 @@ const minRatio = 0.2
 
 // hubPoint is where --hub measures from (G10).
 func (o Options) hubPoint() (float64, float64) {
-	if o.HubFrom == "back" {
+	switch {
+	case o.HubFrom == "back":
 		return float64(o.Width) / 2, 0
+	case o.mask != nil:
+		return o.mask.cx, o.mask.cy // the middle of the shape
 	}
 	return float64(o.Width) / 2, float64(o.Height) / 2
+}
+
+// shapeFlags is the --shape and --strict part of the command line, if any.
+func (o Options) shapeFlags() string {
+	if o.Shape == "" {
+		return ""
+	}
+	return fmt.Sprintf(" --shape %s --strict %g", o.Shape, *o.Strict)
 }
 
 // Command is the dungen command line that makes this map again, with the key
@@ -194,15 +211,15 @@ func (d *Dungeon) Command(scale int) string {
 		ways = " --ways " + o.Ways
 	}
 	if o.IsSaffron() {
-		return fmt.Sprintf("dungen --layout %s --seed %d --width %d --height %d --rooms %d --connect %g --one-way %g --trap-pads %d --min %d --max %d --fill %g --aspect %s --hub %g --hub-from %s --entrance %s%s --scale %d",
-			o.Layout, d.Seed, o.Width, o.Height, o.Rooms, *o.Connect, *o.OneWay, o.TrapPads, o.MinRoom, o.MaxRoom, o.Fill, o.Aspect, o.Hub, o.HubFrom, o.Entrance, ways, scale)
+		return fmt.Sprintf("dungen --layout %s --seed %d --width %d --height %d --rooms %d --connect %g --one-way %g --trap-pads %d --min %d --max %d --fill %g --aspect %s --hub %g --hub-from %s%s --entrance %s%s --scale %d",
+			o.Layout, d.Seed, o.Width, o.Height, o.Rooms, *o.Connect, *o.OneWay, o.TrapPads, o.MinRoom, o.MaxRoom, o.Fill, o.Aspect, o.Hub, o.HubFrom, o.shapeFlags(), o.Entrance, ways, scale)
 	}
 	connect := ""
 	if o.Connect != nil {
 		connect = fmt.Sprintf(" --connect %g", *o.Connect)
 	}
-	return fmt.Sprintf("dungen --seed %d --width %d --height %d --rooms %d --loops %d%s --min %d --max %d --fill %g --aspect %s --hub %g --hub-from %s --winding %g --merge %g --deadends %d --shortcuts %d --service %g --entrance %s%s --scale %d",
-		d.Seed, o.Width, o.Height, o.Rooms, o.Loops, connect, o.MinRoom, o.MaxRoom, o.Fill, o.Aspect, o.Hub, o.HubFrom, *o.Winding, *o.Merge, o.DeadEnds, o.Shortcuts, o.Service, o.Entrance, ways, scale)
+	return fmt.Sprintf("dungen --seed %d --width %d --height %d --rooms %d --loops %d%s --min %d --max %d --fill %g --aspect %s --hub %g --hub-from %s%s --winding %g --merge %g --deadends %d --shortcuts %d --service %g --entrance %s%s --scale %d",
+		d.Seed, o.Width, o.Height, o.Rooms, o.Loops, connect, o.MinRoom, o.MaxRoom, o.Fill, o.Aspect, o.Hub, o.HubFrom, o.shapeFlags(), *o.Winding, *o.Merge, o.DeadEnds, o.Shortcuts, o.Service, o.Entrance, ways, scale)
 }
 
 // Limits on Options.
@@ -313,7 +330,30 @@ func (o *Options) defaults() error {
 	case o.Loops < -1:
 		return fmt.Errorf("loops %d: must be -1 (none) or more", o.Loops)
 	}
-	return nil
+	return o.shapeDefaults()
+}
+
+// shapeDefaults checks --shape and --strict and works out the mask (G15, G17).
+func (o *Options) shapeDefaults() error {
+	if o.Shape == "rect" {
+		o.Shape = ""
+	}
+	if o.Shape == "" {
+		if o.Strict != nil {
+			return fmt.Errorf("strict is for --shape")
+		}
+		o.mask = nil
+		return nil
+	}
+	if o.Strict == nil {
+		o.Strict = Float(1)
+	}
+	if *o.Strict < 0 || *o.Strict > 1 {
+		return fmt.Errorf("strict %g: must be 0 to 1", *o.Strict)
+	}
+	var err error
+	o.mask, err = newShape(*o)
+	return err
 }
 
 // ErrNoRoom means the rooms asked for can't fit on the map.
@@ -330,10 +370,16 @@ func Generate(o Options) (*Dungeon, error) {
 	if err != nil {
 		return nil, err
 	}
-	leaves := root.leaves(nil)
+	var leaves []*node
+	for _, l := range root.leaves(nil) {
+		l.room = -1
+		if l.use {
+			leaves = append(leaves, l)
+		}
+	}
 	rooms := make([]Rect, len(leaves))
 	for i, l := range leaves {
-		rooms[i] = placeRoom(rng, l.Rect, o)
+		rooms[i] = placeRoom(rng, l.area, o)
 		l.room = i
 	}
 	d.rects = rooms

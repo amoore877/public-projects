@@ -139,3 +139,29 @@ func TestPadsFile(t *testing.T) {
 		}
 	}
 }
+
+// A shaped map loads with its outline, and a shape that doesn't fit the map
+// is refused.
+func TestShapeFile(t *testing.T) {
+	d := gen(t, Options{Seed: 4, Shape: "circle", Strict: Float(0.5)})
+	data, _ := Marshal(d, 5)
+	back, _, err := Load(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(back.Opts, d.Opts) || back.Outside(0, 0) == 0 {
+		t.Fatalf("options %+v, want %+v", back.Opts, d.Opts)
+	}
+	var f File
+	_ = json.Unmarshal(data, &f)
+	f.Options.Width = 90
+	bad, _ := json.Marshal(f)
+	if _, _, err := Load(bad); err == nil || !strings.Contains(err.Error(), "doesn't fit the map") {
+		t.Errorf("wrong width: %v", err)
+	}
+	f.Options.Width, f.Options.Shape, f.Options.Strict = 60, "poly:1", nil
+	bad, _ = json.Marshal(f)
+	if _, _, err := Load(bad); err == nil {
+		t.Error("bad shape loaded")
+	}
+}

@@ -51,6 +51,7 @@ func TestTextGolden(t *testing.T) {
 	golden(t, "seed8-ways.txt", Text(gen(t, dungeon.Options{Seed: 8, Width: 80, Height: 34, Rooms: 14, Ways: "edge:2,stairs-down,stairs-up,ladder,shaft,trapdoor,teleport,teleport-out"}), Style{Scale: 5}))
 	golden(t, "seed4-shaft.txt", Text(gen(t, dungeon.Options{Seed: 4, Entrance: "shaft", Hub: 0.5, Rooms: 9}), Style{Scale: 5}))
 	golden(t, "seed3-saffron.txt", Text(gen(t, dungeon.Options{Seed: 3, Layout: dungeon.Saffron, OneWay: dungeon.Float(0.3), TrapPads: 1}), Style{Scale: 5, Depth: true}))
+	golden(t, "seed7-triangle.txt", Text(gen(t, dungeon.Options{Seed: 7, Shape: "triangle", Rooms: 10, Width: 70, Height: 34}), Style{Scale: 5}))
 	golden(t, "seed7-squares.txt", Text(gen(t, dungeon.Options{Seed: 7, Width: 40, Height: 20, Rooms: 5}), Style{Depth: true}))
 }
 
@@ -200,5 +201,19 @@ func TestPadsDrawn(t *testing.T) {
 	}
 	if strings.Contains(Text(gen(t, dungeon.Options{Seed: 3}), Style{}), "Teleport network") {
 		t.Error("a corridor map has a teleport network")
+	}
+}
+
+// A shaped map names its shape and shades the rock outside it in SVG.
+func TestShapeDrawn(t *testing.T) {
+	d := gen(t, dungeon.Options{Seed: 7, Shape: "hexagon", Rooms: 8})
+	if !strings.Contains(Header(d), "· hexagon") {
+		t.Error(Header(d))
+	}
+	if svg := SVG(d, Style{}); !strings.Contains(svg, outsideFill) {
+		t.Error("SVG lacks the outside shading")
+	}
+	if svg := SVG(gen(t, dungeon.Options{Seed: 7}), Style{}); strings.Contains(svg, outsideFill) {
+		t.Error("a rect map is shaded")
 	}
 }

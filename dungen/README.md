@@ -71,6 +71,26 @@ ways and a "Ways in and out" section; doors that lead outside say which way
 (`S → outside (A)`). In-room ways never sit next to a door, under the room's
 number, or next to another way.
 
+## Shapes
+
+`--shape` keeps the rooms inside an outline stretched to fill the map: `circle`,
+`triangle` (point at the top), `diamond`, `hexagon`, `octagon`, `cross`, or
+`poly:N` for a regular N-sided one (3–12). Use a square map for a round circle.
+
+```bash
+go run ./cmd/dungen --seed 7 --shape triangle --rooms 10 --width 70 --height 34
+```
+
+`--strict 0..1` (default 1) is how strictly the outline holds:
+
+- **At 1**, every room, wall and corridor stays inside. The entrance's corridor
+  still runs out to the edge of the map.
+- **Lower**, rooms can hang over the outline by up to (1 − strict) × half the
+  largest room side, and corridors may cut outside at a cost.
+
+The header names the shape. In SVG, the rock outside it is darker. `--hub`
+measures from the middle of the shape.
+
 ## Saffron-city
 
 `--layout saffron-city` makes a map with no corridors. Every room is sealed,
@@ -126,6 +146,8 @@ that made the map; doors and depths in it are worked out again on load.
 | `--hub-from` | `center` | what `--hub` measures from: `center`, or `back` (the top edge, away from the entrance), for a throne room at the far end |
 | `--entrance` | `edge` | `edge`, `room:N`, an in-room kind, or `room:N:KIND` |
 | `--ways LIST` | | more ways in and out, like `edge:2,stairs-down,teleport` |
+| `--shape` | `rect` | an outline to keep inside: `circle`, `triangle`, `diamond`, `hexagon`, `octagon`, `cross`, `poly:N` |
+| `--strict 0..1` | 1 | with `--shape`: 1 keeps everything inside; lower lets rooms and corridors spill over |
 | `--layout` | `rooms` | `rooms` (corridors) or `saffron-city` (teleport pads only) |
 | `--one-way 0..1` | 0.1 | saffron-city: share of pad links that go one way |
 | `--trap-pads N` | 0 | saffron-city: one-way pads back to the entrance |
@@ -165,7 +187,7 @@ that made the map; doors and depths in it are worked out again on load.
 - **Numbers.** Rooms are numbered in reading order, top to bottom, then left to
   right.
 
-Planned features (shapes and symmetry, presets, an editor) are in [docs/DESIGN.md](docs/DESIGN.md).
+Planned features (symmetry, presets, an editor) are in [docs/DESIGN.md](docs/DESIGN.md).
 
 ## Development
 

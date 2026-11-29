@@ -102,6 +102,15 @@ func Load(data []byte) (*Dungeon, int, error) {
 	case f.Scale < 0:
 		return nil, 0, bad("scale %d", f.Scale)
 	}
+	if f.Options.Shape != "" {
+		if f.Options.Strict == nil {
+			f.Options.Strict = Float(1)
+		}
+		var err error
+		if f.Options.mask, err = newShape(f.Options); err != nil || len(f.Map) != f.Options.Height || len(f.Map[0]) != f.Options.Width {
+			return nil, 0, bad("shape %q doesn't fit the map", f.Options.Shape)
+		}
+	}
 	w, h := len(f.Map[0]), len(f.Map)
 	if w == 0 || w > MaxWidth {
 		return nil, 0, bad("map is %d wide", w)

@@ -141,7 +141,7 @@ Today a map has one way in: the entrance (G5). Real dungeons have back doors, st
   - **File version 3.** Links are stored in their own `pads` list (label, from, to, both squares, one-way, trap), not as ways as first planned, because pads have their own labels. Versions 1 and 2 still load.
   - **Other ways.** Edge ways and in-room ways work as before. Teleport ways (G22) are placed after the pads, so they go by pad depth.
 
-### Shapes and symmetry
+### Shapes (built as milestone 8) and symmetry
 
 - **G15. `--shape`**: `rect` (default), `circle`, `triangle`, `diamond`, `hexagon`, `octagon`, `cross`, or `poly:N` (a regular N-sided outline). The shape is a mask over the map:
   - BSP areas are cut back to the largest rectangle inside the mask.
@@ -154,6 +154,15 @@ Today a map has one way in: the entrance (G5). Real dungeons have back doors, st
 - **G17. `--strict 0..1`**, one strictness setting for both options (default 1 when either is set):
   - **Shape:** 1 keeps rooms entirely inside and corridors can't leave. Lower values let a room hang over the outline by up to (1 − strict) of its area, and make leaving cheaper.
   - **Symmetry:** 1 is an exact mirror. Lower values nudge each mirrored room's size and position by up to (1 − strict) × 3 squares and dig each side's corridors separately, so the result is only roughly symmetric, like a real building.
+
+- **As built (shapes, milestone 8).**
+  - **The outline** is stretched to fill the map, so a circle on a wide map is an oval; use a square map for a round one. Polygons have a corner at the top, and the hexagon and octagon have flat tops. `cross` is a plus sign with arms 0.4 of the map's width and height. `poly:N` takes N from 3 to 12. The header names the shape, and SVG shades the rock outside it darker.
+  - **BSP** splits whichever leaf has the largest area for its room, as before. That area is the largest rectangle inside the leaf that a room and its walls fit in, found with the histogram method. Leaves with no room for a room are left empty. Corridors join the halves of each split through the rooms that exist.
+  - **Strictness** below 1 lets rooms hang over the outline by up to (1 − strict) × half the largest room side, in squares, rather than by a share of the room's area. It also lets corridors dig outside the outline, at an extra cost of strict × 30 a square. At strict 1, corridors, dead ends, waypoints and hidden passages all stay inside.
+  - **Exceptions.** Edge ways still run straight out to the map's edge, even across the outside, because that's where they lead.
+  - **The hub** (G10) measures from the middle of the shape's squares, so a triangle's great hall sits low.
+  - **Saffron-city** keeps its rooms inside the shape too.
+  - **No shape** (`rect`) draws no extra random numbers, so earlier maps are unchanged. `--strict` without `--shape` is refused until symmetry arrives in milestone 9.
 
 ### Presets
 
@@ -191,7 +200,7 @@ The editor comes in two forms over one shared core (G20): a local web page first
 | 5. ✅ Connectedness | G13–G14 | Typed passages, secret and service doors in text, SVG, and key. |
 | 6. ✅ Ways in and out | G22–G26 | Edge and in-room ways, kinds and marks, labels and key section, file version 2. |
 | 7. ✅ Layout: saffron-city | G27–G29 | Needs teleports from 6. Tests: every room is reachable from the entrance, and the entrance from every room, at any `--one-way`; no corridors on the map. |
-| 8. Shapes | G15, G17 | Mask, strictness; invariant tests per shape (rooms inside at strict 1). |
+| 8. ✅ Shapes | G15, G17 | Mask, strictness; invariant tests per shape (rooms inside at strict 1). |
 | 9. Symmetry | G16, G17 | Tests: at strict 1 the map equals its own mirror. |
 | 10. Presets | G19 | `crypt`, `warren`, `palace`, `keep`; then plan more. |
 | 11. Edit core | G20 | Operations, undo, saved edit list; no UI. |

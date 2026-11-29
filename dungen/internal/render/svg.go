@@ -21,6 +21,7 @@ const (
 	tunnelFill  = "#c9c9c9" // secret passages
 	serviceFill = "#efe3c4" // servants' passages
 	padColour   = "#6a3d9a" // teleport pads
+	outsideFill = "#284e85" // rock outside the --shape outline
 )
 
 // SVG draws the map as an SVG image, with the header and key under it.
@@ -39,6 +40,19 @@ func SVG(d *dungeon.Dungeon, st Style) string {
 	fmt.Fprintf(&b, `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 %d %d" width="%d" height="%d" font-family="Georgia, serif">`+"\n", w, h, w, h)
 	fmt.Fprintf(&b, `<rect width="%d" height="%d" fill="#ffffff"/>`+"\n", w, h)
 	fmt.Fprintf(&b, `<rect width="%d" height="%d" fill="%s"/>`+"\n", w, mapH, rockFill)
+
+	// Rock outside the --shape outline is darker, so the outline shows.
+	if d.Opts.Shape != "" {
+		b.WriteString(`<g fill="` + outsideFill + `">` + "\n")
+		for y := range d.H {
+			for x := range d.W {
+				if d.Outside(x, y) > 0 && d.At(x, y) == dungeon.Rock {
+					fmt.Fprintf(&b, `<rect x="%d" y="%d" width="%d" height="%d"/>`+"\n", x*cell, y*cell, cell, cell)
+				}
+			}
+		}
+		b.WriteString("</g>\n")
+	}
 
 	// Open squares, each outlined faintly so the floor reads as a grid.
 	b.WriteString(`<g fill="` + floorFill + `" stroke="` + gridLine + `" stroke-width="1">` + "\n")
