@@ -212,6 +212,19 @@ Today a map has one way in: the entrance (G5). Real dungeons have back doors, st
 The editor comes in two forms over one shared core (G20): a local web page first, then a terminal editor.
 
 - **G20. Shared core.** An `internal/edit` package holds the operations: paint a square, add or delete a room, set a key note, re-roll a room's corridors or an area. Each is stored as a list on top of the generated map from G7, with undo as whole-map snapshots (100 steps, like dmct). Both editors call this package and nothing else changes the map.
+  - **As built (milestone 11).**
+    - **Where the code lives.** The operations live in the dungeon package (`Dungeon.Apply(Edit)`), because they need the generator's internals: digging, carving and numbering. `internal/edit` holds the session: the map being edited, undo and redo (whole-map snapshots, 100 steps), and an atomic save (a temporary file in the same folder, set to 0644, then renamed).
+    - **The operations:**
+      - `paint`: rock, floor, corridor, door, wall, tunnel, secret-door, service or service-door, with rules by place. A room's floor takes floor or rock, so a pillar is rock on a floor. A room's wall takes wall or any door, but not on a corner. Anywhere else takes rock or a passage. A square with a way on it is refused.
+      - `add-room`: carves the room. Passages crossing its wall become doors of their kind. It needs a square of rock to every other room.
+      - `delete-room`: the room, its ways and its pads go. Corridors stay, as dead ends. The entrance can't be deleted.
+      - `note`: sets a room's key text.
+      - `reroll-room`: walls up the room's doors (but not a door to the edge) and fills in the corridors that led only to them, back to the first junction. Then it digs new corridors to the same rooms with the edit's seed and the map's hall options.
+      - `reroll-area`: replaces the rooms lying wholly inside a rectangle with as many new ones. The new rooms come from BSP over the area, keeping a square of rock from the other rooms. They're joined to each other, and each room the old ones reached gets a corridor from the nearest new room.
+      - `add-way`, `move-way`, `delete-way` (G26): add-way takes the in-room kinds other than linked teleports, and takes the first free letter. Stairs take the square to the right, or below. Moving the main entrance's way moves the entrance. Deleting a teleport deletes its pair, and deleting an edge way keeps its corridor.
+    - **Refused edits** change nothing; each edit runs on a copy that replaces the map only on success. Rooms are renumbered in reading order after adding or deleting, and notes, ways, pads and the entrance follow their rooms. Way letters don't change.
+    - **File version 4** stores the edit list. The saved map is still the source of truth, so it renders the same even if the generator changes. The options plus the edit list rebuild it (`dungeon.Replay`), and a test checks this. Rock on a room's floor now loads, as a pillar.
+    - **Re-rolls** of a saffron-city map are refused, since it has no corridors.
 - **G21. Web editor first: `dungen serve map.json`.** It serves one embedded HTML page on `127.0.0.1` only, using the standard library's `net/http` and `go:embed`. It's never published. The page draws the SVG renderer's output, painting with the mouse, and a key panel for notes. Changes go to a small JSON API that applies them through G20 and saves atomically.
 - **G18. Terminal editor second, `dungen edit map.json`**, using Bubble Tea like dm-combat-tracker, but as its own dependency (the repo's isolation rule). It edits the same JSON through G20, and saving is atomic.
   - **Viewing:** scroll the map with a cursor; the side panel shows the room and door under it.
@@ -236,7 +249,7 @@ The editor comes in two forms over one shared core (G20): a local web page first
 | 8. ✅ Shapes | G15, G17 | Mask, strictness; invariant tests per shape (rooms inside at strict 1). |
 | 9. ✅ Symmetry | G16, G17 | Tests: at strict 1 the map equals its own mirror. |
 | 10. ✅ Presets | G19 | `crypt`, `warren`, `palace`, `keep`; then plan more. |
-| 11. Edit core | G20 | Operations, undo, saved edit list; no UI. |
+| 11. ✅ Edit core | G20 | Operations, undo, saved edit list; no UI. |
 | 12. Web editor: view and notes | G21 | `dungen serve`, localhost only; key notes, export. |
 | 13. Web editor: painting and regenerating | G21 | Mouse painting, rooms, re-roll. |
 | 14. Terminal editor | G18 | Same operations from the terminal. |

@@ -5,11 +5,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 )
 
 // FileVersion is the version of the JSON format written by Marshal (G7).
-const FileVersion = 3
+const FileVersion = 4
 
 // File is a dungeon saved as JSON. Map, Rooms' rectangles, notes and the
 // entrance are what Load reads; doors and depth are written for other tools
@@ -26,6 +27,9 @@ type File struct {
 	Rooms    []FileRoom `json:"rooms"`
 	Ways     []Way      `json:"ways,omitempty"` // version 2 (G26); version 1 files have only the entrance
 	Pads     []Link     `json:"pads,omitempty"` // version 3: saffron-city's teleport pad links (G29)
+	// Edits are the hand edits since the map was generated, version 4
+	// (G20). The map above already has them; with Options they make it again.
+	Edits []Edit `json:"edits,omitempty"`
 }
 
 // FileRoom is one room in a File.
@@ -51,7 +55,7 @@ var cellChar = map[Cell]byte{
 func Marshal(d *Dungeon, scale int) ([]byte, error) {
 	f := File{
 		Version: FileVersion, Command: d.Command(scale), Options: d.Opts, Scale: scale,
-		Legend: legend, Entrance: d.Rooms[d.Entrance].Num, Ways: d.Ways, Pads: d.Links,
+		Legend: legend, Entrance: d.Rooms[d.Entrance].Num, Ways: d.Ways, Pads: d.Links, Edits: d.Edits,
 	}
 	for y := range d.H {
 		row := make([]byte, d.W)
@@ -139,7 +143,7 @@ func Load(data []byte) (*Dungeon, int, error) {
 		for y := r.Y - 1; y <= r.Y+r.H; y++ {
 			for x := r.X - 1; x <= r.X+r.W; x++ {
 				c := d.Cells[y*w+x]
-				if r.contains(x, y) && c != Floor {
+				if r.contains(x, y) && c != Floor && c != Rock { // rock is a pillar
 					return nil, 0, bad("room %d has %q on its floor at %d,%d", fr.Num, cellChar[c], x, y)
 				}
 				if r.contains(x, y) || c == Wall || IsDoor(c) {
@@ -158,6 +162,12 @@ func Load(data []byte) (*Dungeon, int, error) {
 	if err := d.checkPads(f.Pads); err != nil {
 		return nil, 0, fmt.Errorf("%w: %v", ErrBadFile, err)
 	}
+	for i, e := range f.Edits {
+		if !slices.Contains(EditOps, e.Op) {
+			return nil, 0, bad("edit %d is %q, not one of %s", i+1, e.Op, strings.Join(EditOps, ", "))
+		}
+	}
+	d.Edits = f.Edits
 	d.finish()
 	return d, f.Scale, nil
 }

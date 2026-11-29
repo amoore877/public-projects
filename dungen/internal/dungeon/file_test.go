@@ -45,7 +45,7 @@ func TestLoadRefusals(t *testing.T) {
 		"not a dungen map":     "{",
 		"unknown field":        `{"version":1,"extra":1}`,
 		"missing version":      `{"map":["."]}`,
-		"newer than":           strings.Replace(s, `"version": 3`, `"version": 9`, 1),
+		"newer than":           strings.Replace(s, `"version": 4`, `"version": 9`, 1),
 		"map has 0 rows":       `{"version":1}`,
 		"no rooms":             `{"version":1,"map":["   "]}`,
 		"entrance 0":           regexp.MustCompile(`\n  "entrance": \d+`).ReplaceAllString(s, "\n  \"entrance\": 0"),
@@ -55,7 +55,7 @@ func TestLoadRefusals(t *testing.T) {
 		"don't fit on the map": strings.Replace(s, `"x": `, `"x": 99`, 1),
 		"has 'Z'":              strings.Replace(s, `"map": [`+"\n"+`    "`, `"map": [`+"\n"+`    "Z`, 1),
 		"map is 0 wide":        `{"version":1,"map":[""],"rooms":[{}],"entrance":1}`,
-		"on its floor":         `{"version":1,"map":["WWWW","W  W","WWWW"],"rooms":[{"num":1,"x":1,"y":1,"w":2,"h":1}],"entrance":1}`,
+		"on its floor":         `{"version":1,"map":["WWWW","W##W","WWWW"],"rooms":[{"num":1,"x":1,"y":1,"w":2,"h":1}],"entrance":1}`,
 	} {
 		_, _, err := Load([]byte(data))
 		if !errors.Is(err, ErrBadFile) || !strings.Contains(err.Error(), want) {
@@ -70,7 +70,7 @@ func TestLoadVersion1(t *testing.T) {
 	for _, o := range []Options{{Seed: 42}, {Seed: 42, Entrance: "room:3"}} {
 		d := gen(t, o)
 		data, _ := Marshal(d, 5)
-		s := strings.Replace(string(data), `"version": 3`, `"version": 1`, 1)
+		s := strings.Replace(string(data), `"version": 4`, `"version": 1`, 1)
 		s = s[:strings.Index(s, `,
   "ways"`)] + "\n}\n"
 		back, _, err := Load([]byte(s))

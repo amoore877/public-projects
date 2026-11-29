@@ -83,7 +83,9 @@ type Dungeon struct {
 	// Ways are the ways in and out, A first (G22).
 	Ways []Way `json:"-"`
 	// Links are the teleport pad links of the saffron-city layout (G27).
-	Links    []Link         `json:"-"`
+	Links []Link `json:"-"`
+	// Edits are the hand edits made since the map was generated (G20).
+	Edits    []Edit         `json:"-"`
 	owner    []int          // for Wall and Door squares, the index of their room
 	rects    []Rect         // room floors by generation index, before numbering
 	halls    halls          // corridor costs while generating

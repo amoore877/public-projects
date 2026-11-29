@@ -172,6 +172,20 @@ blanks, as text or SVG. `render` takes `--format`, `--scale` (default: the
 file's), `--depth` and `-o`. The file also records the options and the command
 that made the map; doors and depths in it are worked out again on load.
 
+## Editing
+
+The editors (planned: a local web page, then a terminal one) share an editing
+core, `internal/edit`. Its operations:
+
+- paint a square, including pillars of rock in a room;
+- add or delete a room;
+- set a room's note;
+- re-roll a room's corridors, or every room in an area;
+- add, move or delete in-room ways.
+
+It has 100 steps of undo and saves atomically. A saved map keeps its list of
+edits, so the remake command and the edits together make the map again.
+
 ## Flags
 
 | Flag | Default | |
