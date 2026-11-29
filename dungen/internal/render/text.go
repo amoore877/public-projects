@@ -23,7 +23,8 @@ type Style struct {
 }
 
 // Grid draws the map in ASCII: rooms walled with - and |, floor ., corridors
-// #, doors +, and each room's number on its floor.
+// #, doors +, secret passages : with secret doors S, servants' passages ;
+// with their doors s, and each room's number on its floor.
 func Grid(d *dungeon.Dungeon) []string {
 	rows := make([][]byte, d.H)
 	for y := range rows {
@@ -56,6 +57,14 @@ func glyph(d *dungeon.Dungeon, x, y int) byte {
 		return '#'
 	case dungeon.Door:
 		return '+'
+	case dungeon.Tunnel:
+		return ':'
+	case dungeon.SecretDoor:
+		return 'S'
+	case dungeon.Service:
+		return ';'
+	case dungeon.ServiceDoor:
+		return 's'
 	case dungeon.Wall:
 		if d.Horizontal(x, y) {
 			return '-'
@@ -106,7 +115,11 @@ func Key(d *dungeon.Dungeon, st Style) []string {
 			if len(to) == 0 {
 				to = []string{"dead end"}
 			}
-			parts = append(parts, x.Side+" → "+strings.Join(to, ", "))
+			kind := ""
+			if x.Kind != "" {
+				kind = " (" + x.Kind + ")"
+			}
+			parts = append(parts, x.Side+" → "+strings.Join(to, ", ")+kind)
 		}
 		note := r.Note
 		if note == "" {

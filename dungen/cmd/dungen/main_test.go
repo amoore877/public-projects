@@ -58,6 +58,7 @@ func TestErrors(t *testing.T) {
 		{[]string{"--size", "huge"}, 1, "use small, medium or large"},
 		{[]string{"--aspect", "round"}, 1, "use any, square, wide, tall"},
 		{[]string{"--winding", "2"}, 1, "winding 2: must be 0 to 1"},
+		{[]string{"--connect", "3"}, 1, "connect 3: must be 0 to 1"},
 		{[]string{"--scale", "-1"}, 2, "can't be negative"},
 		{[]string{"extra"}, 2, "unexpected argument"},
 		{[]string{"--nope"}, 2, "flag provided but not defined"},
@@ -87,6 +88,7 @@ func TestPrintedCommandReproducesMap(t *testing.T) {
 		{"--size", "large", "--rooms", "5", "--hub", "0.8", "--hub-from", "back", "--aspect", "1.5"},
 		{"--size", "small", "--rooms", "12", "--fill", "0.3", "--aspect", "tall"},
 		{"--winding", "0.9", "--merge", "0.1", "--deadends", "5", "--rooms", "9"},
+		{"--connect", "0.6", "--shortcuts", "2", "--service", "0.5", "--rooms", "14", "--width", "80", "--height", "34"},
 	} {
 		_, out, _ := call(args...)
 		lines := strings.Split(strings.TrimSpace(out), "\n")

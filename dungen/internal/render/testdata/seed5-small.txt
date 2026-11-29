@@ -47,4 +47,4 @@ Key
 13. 15×15 ft · N → 1, 6, 7, 9, 10, 11, 14: ________________
 14. 15×15 ft · entrance · N → 1, 6, 7, 9, 10, 11, 13 · S → outside: ________________
 
-dungen --seed 5 --width 60 --height 30 --rooms 14 --loops 3 --min 2 --max 5 --fill 0.4 --aspect any --hub 0 --hub-from center --winding 0.2 --merge 0.8 --deadends 0 --entrance edge --scale 5
+dungen --seed 5 --width 60 --height 30 --rooms 14 --loops 3 --min 2 --max 5 --fill 0.4 --aspect any --hub 0 --hub-from center --winding 0.2 --merge 0.8 --deadends 0 --shortcuts 0 --service 0 --entrance edge --scale 5

@@ -15,6 +15,9 @@ const (
 	costRock = 4  // dig
 	costTurn = 6  // bend a corridor being dug
 	costWall = 40 // make a door
+	// costCross is what a secret or servants' passage pays to cross a main
+	// corridor, straight over one square (G14).
+	costCross = 20
 )
 
 // halls holds the corridor costs that --winding and --merge set (G11–G12).
@@ -80,7 +83,7 @@ func (d *Dungeon) dig(rng *rand.Rand, a, b Rect) {
 // turning rock into corridor and wall into door. The search tracks the
 // direction of travel and charges for turning while digging, so corridors run
 // straight with few bends rather than in staircases.
-func (d *Dungeon) digPath(start, goal int) {
+func (d *Dungeon) digPath(start, goal int) bool {
 	n := len(d.Cells) * 4 // a state is a square and the direction it was entered
 	dist := make([]int, n)
 	prev := make([]int, n)
@@ -104,9 +107,16 @@ func (d *Dungeon) digPath(start, goal int) {
 			break
 		}
 		x, y := p%d.W, p/d.W
+		crossing := d.private != nil && d.Cells[p] == Corridor
 		for nd, s := range steps {
+			if crossing && nd != dir {
+				continue // straight across a corridor, never along or out of it
+			}
 			nx, ny := x+s[0], y+s[1]
 			cost, ok := d.cost(nx, ny)
+			if !ok && d.private != nil && nd == dir && d.private.canCross(d, nx, ny, s) {
+				cost, ok = costCross, true
+			}
 			if !ok {
 				continue
 			}
@@ -125,14 +135,22 @@ func (d *Dungeon) digPath(start, goal int) {
 			}
 		}
 	}
+	if end < 0 {
+		return false
+	}
+	hall, door := Corridor, Door
+	if d.private != nil {
+		hall, door = d.private.hall, d.private.door
+	}
 	for st := end; st >= 0 && st/4 != start; st = prev[st] {
 		switch p := st / 4; d.Cells[p] {
 		case Rock:
-			d.Cells[p] = Corridor
+			d.Cells[p] = hall
 		case Wall:
-			d.Cells[p] = Door
+			d.Cells[p] = door
 		}
 	}
+	return true
 }
 
 // steps are the four directions: east, west, south, north.
@@ -143,6 +161,9 @@ var steps = [4][2]int{{1, 0}, {-1, 0}, {0, 1}, {0, -1}}
 func (d *Dungeon) cost(x, y int) (int, bool) {
 	if x <= 0 || y <= 0 || x >= d.W-1 || y >= d.H-1 {
 		return 0, false
+	}
+	if d.private != nil {
+		return d.private.cost(d, x, y)
 	}
 	switch d.At(x, y) {
 	case Rock:

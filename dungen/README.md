@@ -34,7 +34,9 @@ Key
 
 (Shortened, and from before the entrance was added. Rooms are walled with `-`
 and `|`, floors are `.`, corridors `#`, doors `+`, and `E` is where the way in
-meets the edge of the map.)
+meets the edge of the map. Secret passages are `:` with secret doors `S`, and
+servants' passages are `;` with doors `s`. In SVG, secret passages are grey
+with dashed doors and servants' passages are buff.)
 
 The key gives each room's size and, door by door (clockwise from the top
 left), the rooms that door's corridors lead to, or `outside`. Corridors can
@@ -70,6 +72,9 @@ that made the map; doors and depths in it are worked out again on load.
 | `--hub -1..1` | 0 | where the big rooms go: toward the middle (1 gives a great hall), or out at the edges (−1) |
 | `--winding 0..1` | 0.2 | 0 is straight shots with one bend at most; 1 meanders, with switchbacks above 0.6 |
 | `--merge 0..1` | 0.8 | how much corridors share routes; lower gives each link its own passage (and shorter exit lists in the key) |
+| `--connect 0..1` | unset | instead of `--loops`: 0 leaves one route between any two rooms, 1 joins every pair of neighbouring rooms (`--loops` wins if both are given) |
+| `--shortcuts N` | 0 | secret passages from the deepest rooms back to a room 2–3 in from the entrance |
+| `--service 0..1` | 0 | servants' passages between rooms that are close on the map but far apart by corridor |
 | `--deadends N` | 0 | short corridors off the main ones that lead nowhere |
 | `--hub-from` | `center` | what `--hub` measures from: `center`, or `back` (the top edge, away from the entrance), for a throne room at the far end |
 | `--entrance` | `edge` | `edge` or `room:N` |
@@ -101,11 +106,16 @@ that made the map; doors and depths in it are worked out again on load.
   existing corridor, so new ones dig their own way. Dead ends are straight
   spurs of 2–6 squares from a plain stretch of corridor that never touch
   anything else.
+- **Hidden passages.** Secret and servants' passages are dug like corridors,
+  but each keeps to itself. It never joins the main network or another hidden
+  passage, never touches another room, and crosses a corridor only straight
+  over one square. So a secret door's key entry names exactly where it goes,
+  and depth (which follows the main network) is unchanged.
 - **Numbers.** Rooms are numbered in reading order, top to bottom, then left to
   right.
 
-Planned features (secret
-loop-backs, shapes and symmetry, an editor) are in [docs/DESIGN.md](docs/DESIGN.md).
+Planned features (more ways in and out, shapes and
+symmetry, presets, an editor) are in [docs/DESIGN.md](docs/DESIGN.md).
 
 ## Development
 

@@ -45,6 +45,9 @@ func TestInvariants(t *testing.T) {
 		{Winding: Float(0), Merge: Float(1)},
 		{Winding: Float(1), Merge: Float(0), DeadEnds: 6, Rooms: 10, Width: 80, Height: 36},
 		{Winding: Float(0.7), DeadEnds: 3},
+		{Rooms: 14, Width: 80, Height: 34, Shortcuts: 3, Service: 0.6},
+		{Rooms: 20, Width: 100, Height: 44, Connect: Float(0.5), Shortcuts: 2, Service: 1, Winding: Float(0.9)},
+		{Connect: Float(0)},
 	}
 	for _, base := range sizes {
 		for seed := range uint64(150) {
@@ -88,7 +91,7 @@ func checkInvariants(t *testing.T, d *Dungeon, o Options) {
 			t.Fatalf("seed %d: room %d has no door", d.Seed, r.Num)
 		}
 		for _, x := range r.Doors {
-			if d.At(x.X, x.Y) != Door || d.Owner(x.X, x.Y) != i {
+			if !IsDoor(d.At(x.X, x.Y)) || d.Owner(x.X, x.Y) != i {
 				t.Fatalf("seed %d: room %d door at %d,%d isn't its door", d.Seed, r.Num, x.X, x.Y)
 			}
 			if (x.X == r.X-1 || x.X == r.X+r.W) && (x.Y == r.Y-1 || x.Y == r.Y+r.H) {
@@ -139,6 +142,7 @@ func checkInvariants(t *testing.T, d *Dungeon, o Options) {
 		for _, s := range steps {
 			nx, ny := p%d.W+s[0], p/d.W+s[1]
 			if c := d.At(nx, ny); c == Floor || c == Corridor || c == Door {
+				// The main network alone reaches everything open on it.
 				if q := ny*d.W + nx; !seen[q] {
 					seen[q] = true
 					queue = append(queue, q)
@@ -146,6 +150,7 @@ func checkInvariants(t *testing.T, d *Dungeon, o Options) {
 			}
 		}
 	}
+	checkPassages(t, d)
 	for p, c := range d.Cells {
 		if (c == Floor || c == Corridor || c == Door) && !seen[p] {
 			t.Fatalf("seed %d: square %d,%d can't be reached from room 1", d.Seed, p%d.W, p/d.W)
@@ -211,6 +216,42 @@ func TestDoorsClockwise(t *testing.T) {
 				if order[r.Doors[i-1].Side] > order[r.Doors[i].Side] {
 					t.Fatalf("seed %d room %d: doors %v", seed, r.Num, r.Doors)
 				}
+			}
+		}
+	}
+}
+
+// checkPassages: secret and servants' passages keep to themselves. Their
+// squares never touch a floor or another kind of hidden passage, and each of
+// their doors leads somewhere.
+func checkPassages(t *testing.T, d *Dungeon) {
+	t.Helper()
+	for y := range d.H {
+		for x := range d.W {
+			c := d.At(x, y)
+			if c != Tunnel && c != Service {
+				continue
+			}
+			door := SecretDoor
+			if c == Service {
+				door = ServiceDoor
+			}
+			for _, s := range steps {
+				// Beside a corridor is allowed (the exit search never steps
+				// sideways into one); touching a floor or another kind of
+				// hidden passage isn't.
+				switch n := d.At(x+s[0], y+s[1]); n {
+				case Rock, Wall, c, door, Corridor, Door:
+				default:
+					t.Fatalf("seed %d: passage at %d,%d touches %d", d.Seed, x, y, n)
+				}
+			}
+		}
+	}
+	for _, r := range d.Rooms {
+		for _, x := range r.Doors {
+			if x.Kind != "" && len(x.To) == 0 {
+				t.Fatalf("seed %d: room %d's %s door leads nowhere", d.Seed, r.Num, x.Kind)
 			}
 		}
 	}

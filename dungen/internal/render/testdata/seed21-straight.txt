@@ -36,4 +36,4 @@ Key
 6. 35×35 ft · N → 2, 4: ________________
 7. 30×15 ft · entrance · N → 3 · E → 4 · S → outside: ________________
 
-dungen --seed 21 --width 64 --height 26 --rooms 7 --loops 1 --min 3 --max 10 --fill 0 --aspect any --hub 0 --hub-from center --winding 0 --merge 0 --deadends 0 --entrance edge --scale 5
+dungen --seed 21 --width 64 --height 26 --rooms 7 --loops 1 --min 3 --max 10 --fill 0 --aspect any --hub 0 --hub-from center --winding 0 --merge 0 --deadends 0 --shortcuts 0 --service 0 --entrance edge --scale 5

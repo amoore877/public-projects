@@ -52,13 +52,21 @@ sets how strongly it applies wherever "how much" makes sense.
   - **Merge.** Walking an existing corridor costs from 1 (at 0.8 and above) up to 7 (at 0), above digging rock, so corridors avoid each other but still cross.
   - **Dead ends.** A spur starts only from a square with exactly two open neighbours, never a junction. A spur that can't fit after 30 tries is skipped.
 
-### Connectedness and loop-backs
+### Connectedness and loop-backs, built as milestone 5
 
 - **G13. `--connect 0..1`** replaces counting `--loops` with a share: 0 is a pure tree (one way between any two rooms), and 1 joins every pair of neighbouring rooms. Neighbours are rooms whose areas border in the BSP. `--loops N` stays as an exact count and wins if both are given.
 - **G14. Typed passages.** Every link is `main`, `secret` or `service`:
   - **`--shortcuts N`**: secret loop-backs. Rooms in the deepest quarter (G6) each get a passage back to a room at depth 2 or 3 from the entrance (never the entrance itself), picked at random with the seed. If no room is that shallow, it goes to the shallowest room that isn't the entrance. It's dug as a private tunnel, where existing corridors and rooms cost as much as wall, so it doesn't join the main network. Its doors are secret: `S` in text, a dashed door in SVG, "(secret)" in the key.
   - **`--service 0..1`**: servants' passages, narrow back routes between rooms that are next to each other but far apart along the main routes (high depth difference for low distance). They're drawn as dotted corridors, with doors listed as "service" in the key.
   - Passages that join the network can be any type. Exits in the key are worked out for each passage type, so a secret door says where it really leads.
+
+- **As built.**
+  - **Connect.** `--connect` adds a random share of the neighbouring pairs not already joined. Neighbours are rooms whose BSP areas share a stretch of border. Unset, `--loops` works as before.
+  - **Separate squares.** Hidden passages have their own square types (secret passage `:` and door `S`, servants' passage `;` and door `s`), and each exit carries its kind.
+  - **Where they can go.** A hidden passage is dug by the same search with different rules. It may cross rock, the two rooms' own walls and floors, and a main corridor straight over one square (cost 20). Rock beside the main network costs 20 more, and rock beside another hidden passage is off limits. Hidden passages never share squares or doors, so each joins exactly the pair it was dug for.
+  - **Shortcuts.** Sources are rooms at depth 3 or more in the deepest quarter, deepest first. The target is a random room at depth 2–3 at least two shallower than the source, or failing that the shallowest room that saves two rooms of walking. A source that can't be reached is skipped.
+  - **Servants' passages.** Candidate pairs have walls at most 8 squares apart and are at least 3 links apart on the main network. They're tried farthest-apart first, and `--service` takes that share of them.
+  - **Depth** ignores hidden passages, and default maps are unchanged.
 
 ### Ways in and out
 
@@ -142,7 +150,7 @@ The editor comes in two forms over one shared core (G20): a local web page first
 | 2. ✅ Entrance, depth, JSON | G5–G7 | Everything after needs depth or the file format. |
 | 3. ✅ Room sizing | G8–G10 | Pure placement changes; golden files for each preset. |
 | 4. ✅ Hallway style | G11–G12 | Cost tuning; tests assert bend counts for `--winding 0` and growth with higher values. |
-| 5. Connectedness | G13–G14 | Typed passages, secret and service doors in text, SVG, and key. |
+| 5. ✅ Connectedness | G13–G14 | Typed passages, secret and service doors in text, SVG, and key. |
 | 6. Ways in and out | G22–G26 | Edge and in-room ways, kinds and marks, labels and key section, file version 2. |
 | 7. Shapes | G15, G17 | Mask, strictness; invariant tests per shape (rooms inside at strict 1). |
 | 8. Symmetry | G16, G17 | Tests: at strict 1 the map equals its own mirror. |

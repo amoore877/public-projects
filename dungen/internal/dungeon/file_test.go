@@ -11,7 +11,7 @@ import (
 // Marshal then Load gives back the same map, doors, depths, entrance and
 // notes.
 func TestFileRoundTrip(t *testing.T) {
-	for _, o := range []Options{{Seed: 42}, {Seed: 5, Rooms: 14, Width: 90, Height: 40, Entrance: "room:7"}} {
+	for _, o := range []Options{{Seed: 42}, {Seed: 5, Rooms: 14, Width: 90, Height: 40, Entrance: "room:7"}, {Seed: 8, Width: 80, Height: 34, Rooms: 14, Shortcuts: 2, Service: 0.5, Connect: Float(0.4)}} {
 		d := gen(t, o)
 		d.Rooms[1].Note = "Goblin barracks"
 		data, err := Marshal(d, 10)

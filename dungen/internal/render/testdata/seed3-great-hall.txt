@@ -42,4 +42,4 @@ Key
 8. 25×30 ft · W → 1, 6, 7: ________________
 9. 50×25 ft · entrance · N → 2, 6 · S → outside: ________________
 
-dungen --seed 3 --width 70 --height 30 --rooms 9 --loops 2 --min 3 --max 10 --fill 0.6 --aspect any --hub 1 --hub-from center --winding 0.2 --merge 0.8 --deadends 0 --entrance edge --scale 5
+dungen --seed 3 --width 70 --height 30 --rooms 9 --loops 2 --min 3 --max 10 --fill 0.6 --aspect any --hub 1 --hub-from center --winding 0.2 --merge 0.8 --deadends 0 --shortcuts 0 --service 0 --entrance edge --scale 5

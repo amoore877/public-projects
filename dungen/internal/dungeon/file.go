@@ -38,9 +38,12 @@ type FileRoom struct {
 	Doors []Exit `json:"doors"`
 }
 
-const legend = "' ' rock, '.' floor, '#' corridor, '+' door, 'W' wall"
+const legend = "' ' rock, '.' floor, '#' corridor, '+' door, 'W' wall, ':' secret passage, 'S' secret door, ';' servants' passage, 's' servants' door"
 
-var cellChar = map[Cell]byte{Rock: ' ', Floor: '.', Corridor: '#', Door: '+', Wall: 'W'}
+var cellChar = map[Cell]byte{
+	Rock: ' ', Floor: '.', Corridor: '#', Door: '+', Wall: 'W',
+	Tunnel: ':', SecretDoor: 'S', Service: ';', ServiceDoor: 's',
+}
 
 // Marshal writes d as indented JSON.
 func Marshal(d *Dungeon, scale int) ([]byte, error) {
@@ -128,12 +131,13 @@ func Load(data []byte) (*Dungeon, int, error) {
 				if r.contains(x, y) && c != Floor {
 					return nil, 0, bad("room %d has %q on its floor at %d,%d", fr.Num, cellChar[c], x, y)
 				}
-				if !r.contains(x, y) && (c == Wall || c == Door) {
+				if r.contains(x, y) || c == Wall || IsDoor(c) {
 					d.owner[y*w+x] = i
 				}
 			}
 		}
 		d.Rooms = append(d.Rooms, Room{Rect: r, Num: fr.Num, Note: strings.TrimSpace(fr.Note)})
+		d.rects = append(d.rects, r)
 	}
 	d.finish()
 	return d, f.Scale, nil

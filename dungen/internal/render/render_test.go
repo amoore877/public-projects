@@ -47,6 +47,7 @@ func TestTextGolden(t *testing.T) {
 	golden(t, "seed5-small.txt", Text(gen(t, dungeon.Options{Seed: 5, Size: "small", Rooms: 14}), Style{Scale: 5}))
 	golden(t, "seed21-winding.txt", Text(gen(t, dungeon.Options{Seed: 21, Width: 64, Height: 26, Rooms: 7, Winding: dungeon.Float(1), DeadEnds: 3}), Style{Scale: 5}))
 	golden(t, "seed21-straight.txt", Text(gen(t, dungeon.Options{Seed: 21, Width: 64, Height: 26, Rooms: 7, Winding: dungeon.Float(0), Merge: dungeon.Float(0)}), Style{Scale: 5}))
+	golden(t, "seed8-hidden.txt", Text(gen(t, dungeon.Options{Seed: 8, Width: 80, Height: 34, Rooms: 14, Shortcuts: 2, Service: 0.5}), Style{Scale: 5, Depth: true}))
 	golden(t, "seed7-squares.txt", Text(gen(t, dungeon.Options{Seed: 7, Width: 40, Height: 20, Rooms: 5}), Style{Depth: true}))
 }
 
@@ -83,12 +84,12 @@ func itoa(n int) string {
 func TestKeyWording(t *testing.T) {
 	d := &dungeon.Dungeon{Entrance: 1, Rooms: []dungeon.Room{
 		{Rect: dungeon.Rect{W: 3, H: 4}, Num: 1, Depth: -1, Note: "Shrine of the toad"},
-		{Rect: dungeon.Rect{W: 5, H: 2}, Num: 2, Doors: []dungeon.Exit{{Side: "N"}, {Side: "W", To: []int{1, 3}}, {Side: "S", Outside: true}}},
+		{Rect: dungeon.Rect{W: 5, H: 2}, Num: 2, Doors: []dungeon.Exit{{Side: "N"}, {Side: "W", To: []int{1, 3}}, {Side: "S", Outside: true}, {Kind: "secret", Side: "E", To: []int{3}}}},
 		{Rect: dungeon.Rect{W: 2, H: 2}, Num: 3, Depth: 1},
 	}}
 	got := strings.Join(Key(d, Style{Depth: true}), "\n")
 	want := "1. 3×4 squares · unreachable · no exits: Shrine of the toad\n" +
-		"2. 5×2 squares · entrance · N → dead end · W → 1, 3 · S → outside: ________________\n" +
+		"2. 5×2 squares · entrance · N → dead end · W → 1, 3 · S → outside · E → 3 (secret): ________________\n" +
 		"3. 2×2 squares · depth 1 · no exits: ________________"
 	if got != want {
 		t.Errorf("got\n%s\nwant\n%s", got, want)
@@ -123,4 +124,21 @@ func TestSVG(t *testing.T) {
 		t.Error("scale note")
 	}
 	golden(t, "seed42.svg", out)
+}
+
+// Secret and servants' passages and doors are drawn in text and SVG.
+func TestHiddenPassagesDrawn(t *testing.T) {
+	d := gen(t, dungeon.Options{Seed: 8, Width: 80, Height: 34, Rooms: 14, Shortcuts: 2, Service: 0.5})
+	text := strings.Join(Grid(d), "\n")
+	for _, ch := range []string{":", "S", ";", "s"} {
+		if !strings.Contains(text, ch) {
+			t.Errorf("no %q on the map", ch)
+		}
+	}
+	svg := SVG(d, Style{})
+	for _, want := range []string{tunnelFill, serviceFill, "stroke-dasharray"} {
+		if !strings.Contains(svg, want) {
+			t.Errorf("SVG lacks %s", want)
+		}
+	}
 }

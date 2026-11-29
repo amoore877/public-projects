@@ -28,4 +28,4 @@ Key
 4. 5×6 squares · depth 2 · W → 3: ________________
 5. 6×5 squares · entrance · N → 1, 2, 3 · S → outside: ________________
 
-dungen --seed 7 --width 40 --height 20 --rooms 5 --loops 1 --min 3 --max 10 --fill 0 --aspect any --hub 0 --hub-from center --winding 0.2 --merge 0.8 --deadends 0 --entrance edge --scale 0
+dungen --seed 7 --width 40 --height 20 --rooms 5 --loops 1 --min 3 --max 10 --fill 0 --aspect any --hub 0 --hub-from center --winding 0.2 --merge 0.8 --deadends 0 --shortcuts 0 --service 0 --entrance edge --scale 0

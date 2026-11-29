@@ -15,12 +15,33 @@ import (
 type Cell uint8
 
 const (
-	Rock     Cell = iota // solid
-	Floor                // inside a room
-	Corridor             // dug passage
-	Door                 // a corridor crossing a room's wall
-	Wall                 // a room's wall
+	Rock        Cell = iota // solid
+	Floor                   // inside a room
+	Corridor                // dug passage
+	Door                    // a corridor crossing a room's wall
+	Wall                    // a room's wall
+	Tunnel                  // a secret passage (G14)
+	SecretDoor              // a secret passage crossing a room's wall
+	Service                 // a servants' passage (G14)
+	ServiceDoor             // a servants' passage crossing a room's wall
 )
+
+// IsDoor reports whether c is a door of any kind.
+func IsDoor(c Cell) bool { return c == Door || c == SecretDoor || c == ServiceDoor }
+
+// IsOpen reports whether c can be walked on.
+func IsOpen(c Cell) bool { return c != Rock && c != Wall }
+
+// passage is the kind of passage behind a door, and its name in the key.
+func passage(door Cell) (Cell, string) {
+	switch door {
+	case SecretDoor:
+		return Tunnel, "secret"
+	case ServiceDoor:
+		return Service, "service"
+	}
+	return Corridor, ""
+}
 
 // Rect is an area of squares: X, Y is the top-left, W, H the size.
 type Rect struct{ X, Y, W, H int }
@@ -42,6 +63,7 @@ type Room struct {
 // Exit is one door of a room: the side it's on (N, E, S or W), where it is,
 // and the numbers of the rooms its corridor leads to.
 type Exit struct {
+	Kind    string `json:"kind,omitempty"` // "" for the main network, "secret" or "service" (G14)
 	Side    string `json:"side"`
 	X       int    `json:"x"`
 	Y       int    `json:"y"`
@@ -58,9 +80,10 @@ type Dungeon struct {
 	Rooms []Room // in reading order, Rooms[i].Num == i+1
 	// Entrance is the index in Rooms of the way in (G5).
 	Entrance int
-	owner    []int  // for Wall and Door squares, the index of their room
-	rects    []Rect // room floors by generation index, before numbering
-	halls    halls  // corridor costs while generating
+	owner    []int       // for Wall and Door squares, the index of their room
+	rects    []Rect      // room floors by generation index, before numbering
+	halls    halls       // corridor costs while generating
+	private  *privateDig // set while digging a secret or service passage
 }
 
 // At returns the square at x, y; anything off the map is Rock.
@@ -95,6 +118,11 @@ type Options struct {
 	Winding  *float64 `json:"winding,omitempty"`  // 0..1: 0 straight shots, 1 meandering switchbacks (default 0.2)
 	Merge    *float64 `json:"merge,omitempty"`    // 0..1: how much corridors share routes (default 0.8)
 	DeadEnds int      `json:"deadEnds,omitempty"` // short spurs that lead nowhere
+
+	// Connectedness (G13–G14).
+	Connect   *float64 `json:"connect,omitempty"`   // 0..1: share of neighbouring rooms joined beyond a tree; nil uses Loops
+	Shortcuts int      `json:"shortcuts,omitempty"` // secret passages from the deepest rooms back toward the entrance
+	Service   float64  `json:"service,omitempty"`   // 0..1: share of near-but-far room pairs given a servants' passage
 }
 
 // Float is a helper for setting Winding and Merge.
@@ -140,8 +168,12 @@ func (o Options) hubPoint() (float64, float64) {
 // scale, so the inputs travel with the output (G1).
 func (d *Dungeon) Command(scale int) string {
 	o := d.Opts
-	return fmt.Sprintf("dungen --seed %d --width %d --height %d --rooms %d --loops %d --min %d --max %d --fill %g --aspect %s --hub %g --hub-from %s --winding %g --merge %g --deadends %d --entrance %s --scale %d",
-		d.Seed, o.Width, o.Height, o.Rooms, o.Loops, o.MinRoom, o.MaxRoom, o.Fill, o.Aspect, o.Hub, o.HubFrom, *o.Winding, *o.Merge, o.DeadEnds, o.Entrance, scale)
+	connect := ""
+	if o.Connect != nil {
+		connect = fmt.Sprintf(" --connect %g", *o.Connect)
+	}
+	return fmt.Sprintf("dungen --seed %d --width %d --height %d --rooms %d --loops %d%s --min %d --max %d --fill %g --aspect %s --hub %g --hub-from %s --winding %g --merge %g --deadends %d --shortcuts %d --service %g --entrance %s --scale %d",
+		d.Seed, o.Width, o.Height, o.Rooms, o.Loops, connect, o.MinRoom, o.MaxRoom, o.Fill, o.Aspect, o.Hub, o.HubFrom, *o.Winding, *o.Merge, o.DeadEnds, o.Shortcuts, o.Service, o.Entrance, scale)
 }
 
 // Limits on Options.
@@ -206,11 +238,17 @@ func (o *Options) defaults() error {
 		return fmt.Errorf("merge %g: must be 0 to 1", *o.Merge)
 	case o.DeadEnds < 0 || o.DeadEnds > 50:
 		return fmt.Errorf("deadends %d: must be 0 to 50", o.DeadEnds)
+	case o.Connect != nil && (*o.Connect < 0 || *o.Connect > 1):
+		return fmt.Errorf("connect %g: must be 0 to 1", *o.Connect)
+	case o.Shortcuts < 0 || o.Shortcuts > 20:
+		return fmt.Errorf("shortcuts %d: must be 0 to 20", o.Shortcuts)
+	case o.Service < 0 || o.Service > 1:
+		return fmt.Errorf("service %g: must be 0 to 1", o.Service)
 	}
 	if _, ok := o.ratio(); !ok && o.Aspect != "any" {
 		return fmt.Errorf("aspect %q: use any, square, wide, tall, or a ratio from %g to %g", o.Aspect, minRatio, 1/minRatio)
 	}
-	if o.Loops == 0 {
+	if o.Loops == 0 && o.Connect == nil {
 		o.Loops = o.Rooms / 4
 	}
 	if o.Entrance == "" {
@@ -281,7 +319,11 @@ func Generate(o Options) (*Dungeon, error) {
 		joined[[2]int{min(a, b), max(a, b)}] = true
 	}
 	root.join(rooms, link)
-	d.addLoops(rng, rooms, joined, max(o.Loops, 0), link)
+	if o.Connect != nil && o.Loops == 0 {
+		d.connect(rng, leaves, joined, *o.Connect, link)
+	} else {
+		d.addLoops(rng, rooms, joined, max(o.Loops, 0), link)
+	}
 	d.addDeadEnds(rng, o.DeadEnds)
 	d.number(rooms)
 	if n, _ := o.entranceRoom(); n > 0 {
@@ -290,6 +332,11 @@ func Generate(o Options) (*Dungeon, error) {
 		d.digEntrance()
 	}
 	d.finish()
+	if o.Shortcuts > 0 || o.Service > 0 {
+		d.addShortcuts(rng, o.Shortcuts)
+		d.addService(rng, o.Service)
+		d.finish()
+	}
 	return d, nil
 }
 
@@ -332,6 +379,9 @@ func (d *Dungeon) finish() {
 		i := queue[0]
 		queue = queue[1:]
 		for _, x := range d.Rooms[i].Doors {
+			if x.Kind != "" {
+				continue // depth follows the main network only
+			}
 			for _, n := range x.To {
 				if j := n - 1; d.Rooms[j].Depth < 0 {
 					d.Rooms[j].Depth = d.Rooms[i].Depth + 1
@@ -407,9 +457,13 @@ func (d *Dungeon) number(rooms []Rect) {
 		d.Rooms = append(d.Rooms, Room{Rect: rooms[i], Num: n + 1})
 	}
 	for i := range d.owner {
-		if c := d.Cells[i]; c == Wall || c == Door {
+		if c := d.Cells[i]; c == Wall || c == Floor || IsDoor(c) {
 			d.owner[i] = num[d.owner[i]] - 1
 		}
+	}
+	d.rects = make([]Rect, len(d.Rooms))
+	for i, r := range d.Rooms {
+		d.rects[i] = r.Rect
 	}
 }
 
@@ -419,9 +473,10 @@ func (d *Dungeon) doors(i int) []Exit {
 	r := d.Rooms[i].Rect
 	var out []Exit
 	visit := func(x, y int, side string) {
-		if d.At(x, y) == Door {
+		if c := d.At(x, y); IsDoor(c) {
 			to, outside := d.reach(i, y*d.W+x)
-			out = append(out, Exit{Side: side, X: x, Y: y, To: to, Outside: outside})
+			_, kind := passage(c)
+			out = append(out, Exit{Kind: kind, Side: side, X: x, Y: y, To: to, Outside: outside})
 		}
 	}
 	for x := r.X; x < r.X+r.W; x++ {
@@ -443,6 +498,8 @@ func (d *Dungeon) doors(i int) []Exit {
 // numbers of the other rooms whose doors they reach, and whether they reach
 // the edge of the map.
 func (d *Dungeon) reach(i, p int) (_ []int, outside bool) {
+	door := d.Cells[p]
+	hall, _ := passage(door)
 	seen := map[int]bool{p: true}
 	queue := []int{p}
 	found := map[int]bool{}
@@ -453,15 +510,21 @@ func (d *Dungeon) reach(i, p int) (_ []int, outside bool) {
 		for _, s := range steps {
 			nx, ny := x+s[0], y+s[1]
 			c := d.At(nx, ny)
+			if b := d.At(nx+s[0], ny+s[1]); hall != Corridor && c == Corridor && (b == hall || b == door) {
+				// A secret or servants' passage crossing a corridor (perhaps
+				// right at its door): step over it.
+				nx, ny = nx+s[0], ny+s[1]
+				c = b
+			}
 			q := ny*d.W + nx
-			if (c != Corridor && c != Door) || seen[q] {
+			if (c != hall && c != door) || seen[q] {
 				continue
 			}
 			seen[q] = true
 			if d.OnEdge(nx, ny) {
 				outside = true
 			}
-			if c == Door {
+			if c == door {
 				if o := d.owner[q]; o != i {
 					found[o+1] = true
 				}
@@ -488,7 +551,7 @@ func abs(n int) int {
 // Owner returns the room (an index into Rooms) whose wall or door is at x, y,
 // or -1 for any other square.
 func (d *Dungeon) Owner(x, y int) int {
-	if c := d.At(x, y); c != Wall && c != Door {
+	if c := d.At(x, y); c != Wall && !IsDoor(c) {
 		return -1
 	}
 	return d.owner[y*d.W+x]

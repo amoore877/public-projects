@@ -75,6 +75,9 @@ func runGenerate(args []string, stdout, stderr io.Writer) int {
 	winding := fs.Float64("winding", 0.2, "0..1: 0 straight shots, 1 meandering switchbacks")
 	merge := fs.Float64("merge", 0.8, "0..1: how much corridors share routes; lower gives each link its own passage")
 	fs.IntVar(&o.DeadEnds, "deadends", 0, "short spurs that lead nowhere")
+	connect := fs.Float64("connect", -1, "0..1: share of neighbouring rooms joined beyond a tree, instead of --loops (default unset)")
+	fs.IntVar(&o.Shortcuts, "shortcuts", 0, "secret passages from the deepest rooms back to a room 2–3 in from the entrance")
+	fs.Float64Var(&o.Service, "service", 0, "0..1: share of rooms close on the map but far apart by corridor that get a servants' passage")
 	fs.StringVar(&o.Entrance, "entrance", "edge", "edge (the room nearest the bottom edge) or room:N")
 	scale := fs.Int("scale", 5, "feet per square in the key (0 for squares)")
 	out := outputFlags(fs)
@@ -92,6 +95,9 @@ func runGenerate(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 	o.Winding, o.Merge = winding, merge
+	if *connect != -1 {
+		o.Connect = connect
+	}
 	if *scale < 0 {
 		fmt.Fprintln(stderr, "dungen: scale can't be negative")
 		return 2

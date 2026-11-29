@@ -11,13 +11,15 @@ import (
 // Square size and colours of the SVG map: an old-school blue map, with white
 // gridded floors.
 const (
-	cell      = 16
-	keyLine   = 18
-	rockFill  = "#3d6fb6"
-	floorFill = "#ffffff"
-	gridLine  = "#b9cde8"
-	wallLine  = "#14284b"
-	doorFill  = "#8a5a2b"
+	cell        = 16
+	keyLine     = 18
+	rockFill    = "#3d6fb6"
+	floorFill   = "#ffffff"
+	gridLine    = "#b9cde8"
+	wallLine    = "#14284b"
+	doorFill    = "#8a5a2b"
+	tunnelFill  = "#c9c9c9" // secret passages
+	serviceFill = "#efe3c4" // servants' passages
 )
 
 // SVG draws the map as an SVG image, with the header and key under it.
@@ -34,10 +36,17 @@ func SVG(d *dungeon.Dungeon, st Style) string {
 	b.WriteString(`<g fill="` + floorFill + `" stroke="` + gridLine + `" stroke-width="1">` + "\n")
 	for y := range d.H {
 		for x := range d.W {
+			fill := ""
 			switch d.At(x, y) {
+			case dungeon.Tunnel, dungeon.SecretDoor:
+				fill = ` fill="` + tunnelFill + `"`
+			case dungeon.Service, dungeon.ServiceDoor:
+				fill = ` fill="` + serviceFill + `"`
 			case dungeon.Floor, dungeon.Corridor, dungeon.Door:
-				fmt.Fprintf(&b, `<rect x="%d" y="%d" width="%d" height="%d"/>`+"\n", x*cell, y*cell, cell, cell)
+			default:
+				continue
 			}
+			fmt.Fprintf(&b, `<rect x="%d" y="%d" width="%d" height="%d"%s/>`+"\n", x*cell, y*cell, cell, cell, fill)
 		}
 	}
 	b.WriteString("</g>\n")
@@ -51,14 +60,22 @@ func SVG(d *dungeon.Dungeon, st Style) string {
 	b.WriteString(`<g fill="` + doorFill + `" stroke="` + wallLine + `" stroke-width="1">` + "\n")
 	for y := range d.H {
 		for x := range d.W {
-			if d.At(x, y) != dungeon.Door {
+			c := d.At(x, y)
+			if !dungeon.IsDoor(c) {
 				continue
 			}
 			dw, dh := cell-4, cell/3
 			if !d.Horizontal(x, y) {
 				dw, dh = dh, dw
 			}
-			fmt.Fprintf(&b, `<rect x="%d" y="%d" width="%d" height="%d"/>`+"\n", x*cell+(cell-dw)/2, y*cell+(cell-dh)/2, dw, dh)
+			style := ""
+			switch c {
+			case dungeon.SecretDoor: // a dashed outline: there, but hidden
+				style = ` fill="none" stroke-dasharray="2 2" stroke-width="1.5"`
+			case dungeon.ServiceDoor:
+				style = ` fill="` + serviceFill + `"`
+			}
+			fmt.Fprintf(&b, `<rect x="%d" y="%d" width="%d" height="%d"%s/>`+"\n", x*cell+(cell-dw)/2, y*cell+(cell-dh)/2, dw, dh, style)
 		}
 	}
 	b.WriteString("</g>\n")
