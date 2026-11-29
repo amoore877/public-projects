@@ -60,6 +60,41 @@ sets how strongly it applies wherever "how much" makes sense.
   - **`--service 0..1`**: servants' passages, narrow back routes between rooms that are next to each other but far apart along the main routes (high depth difference for low distance). They're drawn as dotted corridors, with doors listed as "service" in the key.
   - Passages that join the network can be any type. Exits in the key are worked out for each passage type, so a secret door says where it really leads.
 
+### Ways in and out
+
+Today a map has one way in: the entrance (G5). Real dungeons have back doors, stairs to the level below, a shaft from the surface, or a teleport circle. These are **ways**, and a map can have any number of them.
+
+- **G22. Ways and their kinds.** A way is either at the **edge** (a corridor from a room's wall out to the map's edge, like today's entrance) or **in a room** (a square on its floor). The kinds and their map marks:
+
+  | Kind | Text | SVG | Where |
+  |---|---|---|---|
+  | `edge` | `E` (main entrance), letters for the rest | an arrow off the map | a corridor to the map's edge |
+  | `stairs-down`, `stairs-up` | `>`, `<` | stair treads | a 2-square run of floor next to a wall |
+  | `ladder` (up or down) | `H` | rungs | any floor square |
+  | `shaft` (a hole, climbing down or dropping in) | `O` | a dark circle | any floor square |
+  | `trapdoor` | `T` | a hatched square | any floor square, also listed as hidden |
+  | `teleport` | `*` | a circle with a rune | any floor square |
+
+  Ways in a room sit on a floor square that isn't next to a door and isn't under the room's number.
+- **G23. Asking for ways.** `--ways LIST` takes comma-separated kinds with counts, for example `--ways edge:2,stairs-down,shaft`.
+  - **Edge ways** go to the room nearest each edge that isn't used yet (top, then left, then right), so back doors come out on different sides.
+  - **Down ways** (`stairs-down`, `shaft`, `trapdoor`) go to deep rooms (the deepest third, G6). **Up ways** go to shallow ones. That matches how levels usually stack.
+  - **Teleport circles** come in pairs by default (`teleport` is two linked circles in rooms far apart by depth); `teleport:1` is a single circle that leads off the map.
+- **G24. The main entrance can be any way.** `--entrance` gains in-room kinds: `--entrance shaft` drops the party into a room from above, with no edge corridor, in the room nearest the hub point (G10) or a random room. `--entrance room:N:stairs-down` picks the room. Depth (G6) and secret loop-backs (G14) measure from the main entrance.
+- **G25. Labels and the key.** Every way gets a letter (A, B, C, …), with A as the main entrance; the text map shows the kind's mark and the key lists them:
+
+  ```
+  Ways in and out
+  A. entrance · edge, south, into room 7
+  B. stairs down · room 12 (depth 4)
+  C. teleport · room 3 ↔ room 11
+  ```
+
+  Each room's key line also names its ways ("· stairs down (B)").
+  - A linked teleport pair counts as a link for depth, so the far circle's room can be shallow.
+  - Exits to the edge still show "→ outside" on their door, with the way's letter.
+- **G26. Saved maps.** The JSON format (G7) gains a `ways` list: label, kind, room (or none), square, edge side, linked label, and whether it's the main entrance. This is file version 2; version 1 files load as a single edge entrance. The editor (G20) can add, move and delete ways.
+
 ### Shapes and symmetry
 
 - **G15. `--shape`**: `rect` (default), `circle`, `triangle`, `diamond`, `hexagon`, `octagon`, `cross`, or `poly:N` (a regular N-sided outline). The shape is a mask over the map:
@@ -76,7 +111,7 @@ sets how strongly it applies wherever "how much" makes sense.
 
 ### Presets
 
-- **G19. `--style NAME`** bundles the dials into named layouts. The first set, after milestone 7:
+- **G19. `--style NAME`** bundles the dials into named layouts. The first set, after milestone 8:
   - `crypt`: small rooms, straight halls, few loops.
   - `warren`: many small rooms, winding halls, dense connections, dead ends.
   - `palace`: mirror symmetry, a central great hall (`--hub`), service passages.
@@ -108,13 +143,14 @@ The editor comes in two forms over one shared core (G20): a local web page first
 | 3. ✅ Room sizing | G8–G10 | Pure placement changes; golden files for each preset. |
 | 4. ✅ Hallway style | G11–G12 | Cost tuning; tests assert bend counts for `--winding 0` and growth with higher values. |
 | 5. Connectedness | G13–G14 | Typed passages, secret and service doors in text, SVG, and key. |
-| 6. Shapes | G15, G17 | Mask, strictness; invariant tests per shape (rooms inside at strict 1). |
-| 7. Symmetry | G16, G17 | Tests: at strict 1 the map equals its own mirror. |
-| 8. Presets | G19 | `crypt`, `warren`, `palace`, `keep`; then plan more. |
-| 9. Edit core | G20 | Operations, undo, saved edit list; no UI. |
-| 10. Web editor: view and notes | G21 | `dungen serve`, localhost only; key notes, export. |
-| 11. Web editor: painting and regenerating | G21 | Mouse painting, rooms, re-roll. |
-| 12. Terminal editor | G18 | Same operations from the terminal. |
+| 6. Ways in and out | G22–G26 | Edge and in-room ways, kinds and marks, labels and key section, file version 2. |
+| 7. Shapes | G15, G17 | Mask, strictness; invariant tests per shape (rooms inside at strict 1). |
+| 8. Symmetry | G16, G17 | Tests: at strict 1 the map equals its own mirror. |
+| 9. Presets | G19 | `crypt`, `warren`, `palace`, `keep`; then plan more. |
+| 10. Edit core | G20 | Operations, undo, saved edit list; no UI. |
+| 11. Web editor: view and notes | G21 | `dungen serve`, localhost only; key notes, export. |
+| 12. Web editor: painting and regenerating | G21 | Mouse painting, rooms, re-roll. |
+| 13. Terminal editor | G18 | Same operations from the terminal. |
 
 ## Settled questions
 
@@ -127,3 +163,6 @@ Settled 2026-11-28:
 ## Open questions
 
 1. **More presets.** Which styles come after `crypt`, `warren`, `palace` and `keep`?
+2. **Way labels.** Letters A, B, C… with the main entrance as A (proposed), or kind-based labels (E1, S1, T1)?
+3. **Teleports and depth.** Should a linked teleport pair shorten depth (proposed: yes, it's a real route), or should depth follow only walkable routes?
+4. **Placement by depth.** Should down ways go to deep rooms and up ways to shallow ones automatically (proposed), or anywhere at random unless `room:N` is given?
