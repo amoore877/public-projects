@@ -56,15 +56,19 @@ var (
 // Encounter is one fight. All fields are exported for serialization by
 // internal/store; mutate it only through its methods.
 type Encounter struct {
-	SchemaVersion int          `json:"schemaVersion"`
-	Status        Status       `json:"status"`
-	Ruleset       string       `json:"ruleset"`
-	Round         int          `json:"round"`
-	Current       RowID        `json:"current"`
-	Combatants    []*Combatant `json:"combatants"`
-	Effects       []*Effect    `json:"effects"`
-	Timers        []*Timer     `json:"timers,omitempty"` // standalone round countdowns (RC1, D69)
-	History       []TurnRecord `json:"history"`
+	SchemaVersion int            `json:"schemaVersion"`
+	Status        Status         `json:"status"`
+	Ruleset       string         `json:"ruleset"`
+	Round         int            `json:"round"`
+	Current       RowID          `json:"current"`
+	Combatants    []*Combatant   `json:"combatants"`
+	Effects       []*Effect      `json:"effects"`
+	Timers        []*Timer       `json:"timers,omitempty"`      // standalone round countdowns (RC1, D69)
+	Cues          []*Cue         `json:"cues,omitempty"`        // after-turn reminders (CU1, D82)
+	Groups        map[string]int `json:"groups,omitempty"`      // numbered group base name → count ever added (D87)
+	MoraleNoted   []string       `json:"moraleNoted,omitempty"` // groups whose morale cue has fired (D87)
+	MoraleOff     bool           `json:"moraleOff,omitempty"`   // morale cue muted for this fight (D87)
+	History       []TurnRecord   `json:"history"`
 	// LegacyDelayed is schema v2's list of rows that stepped aside this round
 	// (D36). It is read only to upgrade an old file (Upgrade) and never written:
 	// v3 tracks turns and countdowns per row instead (D75).
@@ -126,6 +130,9 @@ type Condition struct {
 	// SourceID is the creature that caused the condition (RS7, G8). When set,
 	// the duration counts down on the source's turn instead of the bearer's.
 	SourceID RowID `json:"sourceId,omitempty"`
+	// TriggerID is the combatant whose turn start triggers a Readied action
+	// cue (RA1–RA2, D86). Zero when not triggered by a specific creature.
+	TriggerID RowID `json:"triggerId,omitempty"`
 	// TickedRound is the last round this condition counted down (D75), so it
 	// counts down at most once a round however its anchor moves.
 	TickedRound int `json:"tickedRound,omitempty"`

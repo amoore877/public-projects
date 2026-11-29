@@ -126,6 +126,20 @@ func (r *Ruleset) validate() error {
 		}
 		r.BreaksConcentration[i] = c
 	}
+	for i := range r.Reminders {
+		rem := &r.Reminders[i]
+		rem.Condition = strings.TrimSpace(rem.Condition)
+		rem.Text = strings.TrimSpace(rem.Text)
+		if rem.Condition == "" {
+			return fmt.Errorf("reminder %d has no condition", i+1)
+		}
+		if rem.Text == "" {
+			return fmt.Errorf("reminder %d (%q) has no text", i+1, rem.Condition)
+		}
+		if err := validateReminderTemplate(rem.Text); err != nil {
+			return fmt.Errorf("reminder %d (%q): %w", i+1, rem.Condition, err)
+		}
+	}
 	return nil
 }
 

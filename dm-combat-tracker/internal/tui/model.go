@@ -53,15 +53,16 @@ type Model struct {
 	offset   int          // first visible row when the table scrolls
 	msg      string
 	level    msgLevel
-	overlay  overlay     // the open prompt, if any; it gets every key
-	chain    overlay     // set by an action to open another prompt when the current one closes
-	history  []string    // command-bar lines, oldest first
-	help     bool        // the help screen is showing
-	helpOff  int         // its scroll position
-	quitting bool        // set by the quit confirmation; Update then quits
-	rng      *rand.Rand  // the dice roller's random source
-	lastRoll *dice.Expr  // the last expression rolled, for a repeat (D47)
-	rolled   dice.Result // the last roll, so the status line can fit it to the width (D48)
+	overlay  overlay             // the open prompt, if any; it gets every key
+	chain    overlay             // set by an action to open another prompt when the current one closes
+	history  []string            // command-bar lines, oldest first
+	amtHist  map[string][]string // per-kind amount prompt history (d/h/t/D), separate from lastRoll (DD6, D54)
+	help     bool                // the help screen is showing
+	helpOff  int                 // its scroll position
+	quitting bool                // set by the quit confirmation; Update then quits
+	rng      *rand.Rand          // the dice roller's random source
+	lastRoll *dice.Expr          // the last expression rolled, for a repeat (D47)
+	rolled   dice.Result         // the last roll, so the status line can fit it to the width (D48)
 
 	// Sticky problems shown in the error banner until a later change
 	// succeeds where they failed.
@@ -73,7 +74,7 @@ type Model struct {
 // New returns a model for s. resumedFrom, if non-empty, is shown as a notice
 // that a saved fight was picked up.
 func New(s *session.Session, resumedFrom string) *Model {
-	m := &Model{sess: s, width: defaultWidth, height: defaultHeight, rng: newRand()}
+	m := &Model{sess: s, width: defaultWidth, height: defaultHeight, rng: newRand(), amtHist: map[string][]string{}}
 	if resumedFrom != "" {
 		m.info("Resumed from " + resumedFrom)
 	}
@@ -286,6 +287,39 @@ func (m *Model) runMerged(op session.Op, merge bool) (session.Outcome, error) {
 			m.warn("⏱ " + strings.Join(fired, " · "))
 		}
 	}
+	if m.msg == "" && len(out.Cues) > 0 {
+		enc := m.sess.Encounter()
+		var cues []string
+		for _, id := range out.Cues {
+			if cue, ok := enc.Cue(id); ok {
+				cues = append(cues, "⟳ "+cue.Name)
+			} else if owner, cond, ok := enc.ConditionByID(id); ok {
+				if cond.Note != "" {
+					cues = append(cues, fmt.Sprintf("⚑ %s readied: %s", owner.Name, cond.Note))
+				} else {
+					cues = append(cues, fmt.Sprintf("⚑ %s readied", owner.Name))
+				}
+			}
+		}
+		if len(cues) > 0 {
+			m.warn(strings.Join(cues, " · "))
+		}
+	}
+	var alerts []string
+	for _, ev := range out.Events {
+		if mn, ok := ev.(combat.MoraleNoted); ok {
+			alerts = append(alerts, fmt.Sprintf("⚑ %s: %d of %d down", combat.PluralGroup(mn.Group), mn.Down, mn.Total))
+		}
+	}
+	alerts = append(alerts, out.Reminders...)
+	if len(alerts) > 0 {
+		joined := strings.Join(alerts, " · ")
+		if m.msg == "" {
+			m.warn(joined)
+		} else {
+			m.msg += " · " + joined
+		}
+	}
 	if m.msg == "" && out.Logged {
 		// A manual note changes nothing on screen, so say where it went
 		// (the same for the l key and :log).
@@ -306,6 +340,10 @@ func (m *Model) track(out session.Outcome) {
 	if len(out.Events) == 0 {
 		return // nothing was saved or logged
 	}
+	m.trackIO(out)
+}
+
+func (m *Model) trackIO(out session.Outcome) {
 	switch {
 	case out.SaveErr != nil:
 		m.saveErr = out.SaveErr
@@ -339,14 +377,25 @@ func (m *Model) banner() string {
 }
 
 func (m *Model) timerBanner(enc *combat.Encounter) string {
-	if len(enc.Timers) == 0 {
+	if len(enc.Timers) == 0 && len(enc.Cues) == 0 {
 		return ""
 	}
-	parts := make([]string, len(enc.Timers))
-	for i, t := range enc.Timers {
-		parts[i] = fmt.Sprintf("%s (%s)", t.Name, plural(t.Remaining, "rd", "rds"))
+	var sections []string
+	if len(enc.Timers) > 0 {
+		parts := make([]string, len(enc.Timers))
+		for i, t := range enc.Timers {
+			parts[i] = fmt.Sprintf("%s (%s)", t.Name, plural(t.Remaining, "rd", "rds"))
+		}
+		sections = append(sections, "⏱ "+strings.Join(parts, " · "))
 	}
-	return " ⏱ " + strings.Join(parts, " · ")
+	if len(enc.Cues) > 0 {
+		parts := make([]string, len(enc.Cues))
+		for i, c := range enc.Cues {
+			parts[i] = c.Name
+		}
+		sections = append(sections, "⟳ "+strings.Join(parts, " · "))
+	}
+	return " " + strings.Join(sections, " · ")
 }
 
 func (m *Model) bannerLines() int {
@@ -354,7 +403,8 @@ func (m *Model) bannerLines() int {
 	if m.banner() != "" {
 		n++
 	}
-	if len(m.sess.Encounter().Timers) > 0 {
+	enc := m.sess.Encounter()
+	if len(enc.Timers) > 0 || len(enc.Cues) > 0 {
 		n++
 	}
 	return n

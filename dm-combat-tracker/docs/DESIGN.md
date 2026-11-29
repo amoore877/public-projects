@@ -370,7 +370,7 @@ go test -cover ./...          # target: 90% or more in every package
 6. ✅ **Command bar + help overlay.**
 7. ✅ **Polish:** narrow-terminal layout, error banners, README usage docs.
 
-Milestones 8–12 are the [Rulesets](#rulesets) work; 13a–13b are [Undo and redo](#undo-and-redo); 14a–14b are the [Dice roller](#dice-roller); 15a–15c are [Dice in damage and healing](#dice-in-damage-and-healing); 16 is [Carry over PCs between fights](#carry-over-pcs-between-fights); 17 is [Quick initiative pass](#quick-initiative-pass); 18 is [Fuzzy jump](#fuzzy-jump); 19 is [Rename](#rename); 20 is [Counters and resources](#counters-and-resources); 21 is [Round countdowns](#round-countdowns); 22 is [End-of-turn durations](#end-of-turn-durations); 23a–23d are [Turn-order integrity](#turn-order-integrity) (built); 24–30 are the [Table-side features](#table-side-features) (24 [Rolled initiative](#rolled-initiative), 25 [After-turn cues](#after-turn-cues), 26 [Damage reminders](#damage-reminders), 27 [Random pick](#random-pick), 28 [Readied actions](#readied-actions), 29 [Morale cue](#morale-cue), 30 [Bookmarks](#bookmarks)). Milestones 24–30 are designed, not built.
+Milestones 8–12 are the [Rulesets](#rulesets) work; 13a–13b are [Undo and redo](#undo-and-redo); 14a–14b are the [Dice roller](#dice-roller); 15a–15c are [Dice in damage and healing](#dice-in-damage-and-healing); 16 is [Carry over PCs between fights](#carry-over-pcs-between-fights); 17 is [Quick initiative pass](#quick-initiative-pass); 18 is [Fuzzy jump](#fuzzy-jump); 19 is [Rename](#rename); 20 is [Counters and resources](#counters-and-resources); 21 is [Round countdowns](#round-countdowns); 22 is [End-of-turn durations](#end-of-turn-durations); 23a–23d are [Turn-order integrity](#turn-order-integrity) (built); 24–30 are the [Table-side features](#table-side-features) (24 [Rolled initiative](#rolled-initiative), 25 [After-turn cues](#after-turn-cues), 26 [Damage reminders](#damage-reminders), 27 [Random pick](#random-pick), 28 [Readied actions](#readied-actions), 29 [Morale cue](#morale-cue), 30 [Bookmarks](#bookmarks)) (built).
 
 ## Rulesets
 
@@ -577,7 +577,7 @@ Later, not designed: dice in the `d`/`h` prompts with resistance, vulnerability 
 
 ## Dice in damage and healing
 
-Planned as milestones 15a–15c, for [Dice in damage and healing](REQUIREMENTS.md#dice-in-damage-and-healing) (DD1–DD6). The decisions are D49–D54.
+Built as milestones 15a–15c, for [Dice in damage and healing](REQUIREMENTS.md#dice-in-damage-and-healing) (DD1–DD6). The decisions are D49–D54.
 
 ### How it works
 
@@ -614,9 +614,9 @@ func (r Result) Amount(m []TargetMod) (int, []int, error) // total and per-part,
 
 | Milestone | Covers | Notes |
 |---|---|---|
-| 15a. Grammar | DD1, DD2 | The tree parser, `*`, `/`, brackets, names, the new breakdown, `Amount` with clamping. `r` and `:roll` show it. Tests: precedence (`2d6+1d4/2`, `(2d6+3)/2`, `2d6+3/2`), rounding, names, every refusal, the D48 output unchanged for plain sums. |
-| 15b. Dice in amounts | DD3, DD5, DD6 | `d`/`h`/`t`/`D` and `:dmg`/`:heal`/`:temp`/`:nl`; the same amount for every target; the status line; `↑` history. E2E: a hit by key, an area by command, undo and redo keep the roll. |
-| 15c. Per-target modifiers | DD4 | Brackets on targets, per-part rounding, per-target splits on the status line. E2E: a two-type area with a save, an immunity and a vulnerability. |
+| 15a. ✅ Grammar | DD1, DD2 | The tree parser, `*`, `/`, brackets, names, the new breakdown, `Amount` with clamping. `r` and `:roll` show it. Tests: precedence (`2d6+1d4/2`, `(2d6+3)/2`, `2d6+3/2`), rounding, names, every refusal, the D48 output unchanged for plain sums. |
+| 15b. ✅ Dice in amounts | DD3, DD5, DD6 | `d`/`h`/`t`/`D` and `:dmg`/`:heal`/`:temp`/`:nl`; the same amount for every target; the status line; `↑` history. E2E: a hit by key, an area by command, undo and redo keep the roll. |
+| 15c. ✅ Per-target modifiers | DD4 | Brackets on targets, per-part rounding, per-target splits on the status line. E2E: a two-type area with a save, an immunity and a vulnerability. |
 
 Later: the target picker with saved / resistant / vulnerable / immune keys.
 
@@ -853,7 +853,7 @@ Six confirmed bugs share one root cause: whether a row has already had its count
 
 ## Table-side features
 
-Seven small features from the 2026-11-28 brainstorm, each a milestone of its own and each kept inside R8: the tracker reminds and rolls when asked, the DM rules. The requirements are in [REQUIREMENTS.md](REQUIREMENTS.md#table-side-features). Designed, not built.
+Seven small features from the 2026-11-28 brainstorm, each a milestone of its own and each kept inside R8: the tracker reminds and rolls when asked, the DM rules. The requirements are in [REQUIREMENTS.md](REQUIREMENTS.md#table-side-features). Built as milestones 24–30.
 
 ### Rolled initiative
 
@@ -918,13 +918,13 @@ Milestone 30, for BM1–BM3. Decision D88.
 
 | Milestone | Covers | Notes |
 |---|---|---|
-| 24. Rolled initiative | RI1–RI3, D80–D81 | Parser + `AddGroup` per-member values, seeded-rng tests, E2E: `:add Goblin x4 d20+2 each 7`. |
-| 25. After-turn cues | CU1–CU4, D82–D83 | `Cue` model, `Outcome.Cues`, banner, `A` prompt, removal with creature. |
-| 26. Damage reminders | RM1–RM3, D84 | Ruleset field + template checker, built-ins, status line. After 23d so `Conc:` counts. |
-| 27. Random pick | PK1–PK2, D85 | TUI-only command. |
-| 28. Readied actions | RA1–RA3, D86 | Uses 25's `Outcome.Cues`. |
-| 29. Morale cue | MO1–MO2, D87 | `Groups`, `MoraleNoted`, `:morale`. |
-| 30. Bookmarks | BM1–BM3, D88 | Session-only; journal heading. |
+| 24. ✅ Rolled initiative | RI1–RI3, D80–D81 | Parser + `AddGroup` per-member values, seeded-rng tests, E2E: `:add Goblin x4 d20+2 each 7`. |
+| 25. ✅ After-turn cues | CU1–CU4, D82–D83 | `Cue` model, `Outcome.Cues`, banner, `A` prompt, removal with creature. |
+| 26. ✅ Damage reminders | RM1–RM3, D84 | Ruleset field + template checker, built-ins, status line. After 23d so `Conc:` counts. |
+| 27. ✅ Random pick | PK1–PK2, D85 | TUI-only command. |
+| 28. ✅ Readied actions | RA1–RA3, D86 | Uses 25's `Outcome.Cues`. |
+| 29. ✅ Morale cue | MO1–MO2, D87 | `Groups`, `MoraleNoted`, `:morale`. |
+| 30. ✅ Bookmarks | BM1–BM3, D88 | Session-only; journal heading. |
 
 ## Open questions
 
@@ -958,12 +958,7 @@ For end-of-turn durations, settled 2026-11-22: applies to both conditions and ar
 
 For turn-order integrity, settled 2026-11-28: "ticked this round" replaces `Delayed` (D75); a pinned effect keeps its slot until it ends, and effects that depend on their source or on concentration are tied to it and asked about when the tie breaks (D76, D79); `p` straight after a Delay undoes the Delay (D78).
 
-Open for the table-side features (24–30), with the design's current pick in brackets:
-
-1. **Group rolls.** Shared roll for an `xN` group by default, `each` for per member? [shared, matching D8]
-2. **Built-in reminders.** Ship the concentration reminder in the built-in 5e and 3.5e rulesets, or only in an example file? [built in; it never applies anything]
-3. **Morale threshold.** Fixed at half, or `:morale 25%`? [fixed at half until someone asks]
-4. **Readied in 3.5e.** Offer the move-before-trigger question on `used`? [yes]
+For the table-side features (24–30), settled with the defaults in brackets: shared roll for an `xN` group by default with `each` for per member (D80); concentration reminders shipped in the built-in 5e and 3.5e rulesets (D84); morale threshold fixed at half (D87); and 3.5e `:ready used` offering the move-before-trigger question (D86).
 
 ## Future features
 
@@ -979,7 +974,7 @@ Candidate features that fit the tracker's scope (keyboard-first 80×24 TUI, sing
 6. ✅ **Round / turn countdowns.** Standalone deferred reminders not tied to targets (e.g. reinforcements arriving in 3 rounds or a hazard on round 5) with a header/table countdown and an alert + log entry when due.
 7. ✅ **End-of-turn duration option.** Optional end-of-turn duration anchor (e.g. `1e`, ticking when `n` leaves the anchor's turn) alongside the default start-of-turn countdown (D12).
 8. ✅ **Turn-order integrity and tied effects** (milestone 23).
-9. **Table-side features** (milestones 24–30): rolled initiative, after-turn cues, damage reminders, random pick, readied actions, morale cue, bookmarks.
+9. ✅ **Table-side features** (milestones 24–30): rolled initiative, after-turn cues, damage reminders, random pick, readied actions, morale cue, bookmarks.
 
 ### Backlog
 

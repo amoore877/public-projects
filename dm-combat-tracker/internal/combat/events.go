@@ -46,6 +46,7 @@ type (
 		EventMeta
 		ID   RowID
 		Name string
+		Prev RowID // row whose turn Next just left; zero on Start, Delay or Remove
 	}
 	TurnRewound struct {
 		EventMeta
@@ -158,6 +159,7 @@ type (
 		EndOfTurn bool
 		Note      string
 		Source    string // name of the creature that caused it; empty if none
+		Trigger   string // name of the trigger creature for a readied action; empty if none
 	}
 	ConditionRemoved struct {
 		EventMeta
@@ -170,6 +172,14 @@ type (
 		TargetID  RowID
 		Target    string
 		Condition string
+	}
+	ReadiedUsed struct {
+		EventMeta
+		TargetID  RowID
+		Target    string
+		TriggerID RowID
+		Trigger   string
+		Note      string
 	}
 
 	EffectStarted struct {
@@ -236,5 +246,28 @@ type (
 		EventMeta
 		ID   RowID
 		Name string
+	}
+
+	CueAdded struct {
+		EventMeta
+		ID    RowID
+		Name  string
+		After string // human-readable: "every turn", "PC turns", "NPC turns", or creature's name
+	}
+	CueRemoved struct {
+		EventMeta
+		ID   RowID
+		Name string
+	}
+
+	MoraleNoted struct {
+		EventMeta
+		Group string
+		Down  int
+		Total int
+	}
+	MoraleToggled struct {
+		EventMeta
+		Enabled bool
 	}
 )

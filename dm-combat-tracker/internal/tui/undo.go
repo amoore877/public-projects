@@ -98,6 +98,8 @@ func eventRow(ev combat.Event) combat.RowID {
 		return e.TargetID
 	case combat.ConditionExpired:
 		return e.TargetID
+	case combat.ReadiedUsed:
+		return e.TargetID
 	case combat.EffectStarted:
 		return e.ID
 	case combat.EffectTargetsChanged:

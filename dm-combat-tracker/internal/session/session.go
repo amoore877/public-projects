@@ -119,6 +119,11 @@ type Outcome struct {
 	// TieBroken lists concentration effects this change broke the tie of
 	// (D79), for the DM to end or keep. Nothing has been ended.
 	TieBroken []combat.BrokenTie
+	// Cues lists after-turn cues and triggered readied actions for this step
+	// (D82, D86). Nothing was mutated by them.
+	Cues []combat.RowID
+	// Reminders lists filled damage-reminder texts for this step (D84).
+	Reminders []string
 }
 
 // Op is one domain operation, e.g.
@@ -149,7 +154,17 @@ func (s *Session) apply(op Op, merge bool) (Outcome, error) {
 	if err != nil {
 		return Outcome{}, err
 	}
-	out := Outcome{Events: evs, TieBroken: combat.BrokenTies(s.enc, evs)}
+	if checksMorale(evs) {
+		if moraleEvs := combat.Morale(s.enc); len(moraleEvs) > 0 {
+			evs = append(evs, moraleEvs...)
+		}
+	}
+	out := Outcome{
+		Events:    evs,
+		TieBroken: combat.BrokenTies(s.enc, evs),
+		Cues:      combat.CuesFor(s.enc, evs),
+		Reminders: combat.Reminders(s.enc, evs),
+	}
 	if len(evs) == 0 {
 		return out, nil
 	}
@@ -262,4 +277,17 @@ func (s *Session) closeLog() {
 func (s *Session) Close() error {
 	s.closeLog()
 	return nil
+}
+
+func checksMorale(evs []combat.Event) bool {
+	for _, ev := range evs {
+		switch ev.(type) {
+		case combat.Damaged, combat.HPSet, combat.MaxHPSet,
+			combat.NonlethalDamaged, combat.NonlethalSet,
+			combat.HealthStateChanged, combat.ConditionApplied,
+			combat.CombatantRemoved:
+			return true
+		}
+	}
+	return false
 }

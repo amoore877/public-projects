@@ -171,7 +171,7 @@ func TestHelpScrolling(t *testing.T) {
 		t.Error("esc should close help")
 	}
 	// In a tall window everything fits and the hint says so.
-	sized(m, 100, 80)
+	sized(m, 100, 100)
 	press(m, "?")
 	if got := screen(m); !strings.Contains(got, "any key closes") || strings.Contains(got, "scroll") {
 		t.Errorf("tall help screen:\n%s", got)
@@ -345,7 +345,7 @@ func TestRefusedInputStaysOpen(t *testing.T) {
 		t.Errorf("%s %q: the prompt closed", open, typed)
 	}
 	check("d", "", "Enter a number")
-	check("d", "lots", "isn't a whole number")
+	check("d", "lots", "A roll can't start with 'l'")
 	check("i", "fast", "not a number")
 	check("l", "  ", "Type something to log")
 	check("a", "", "Enter a name")

@@ -109,6 +109,11 @@ func phrase(ev combat.Event) string {
 		return fmt.Sprintf("%s %s %d", e.Target, e.Name, e.Current)
 	case combat.ResourceRemoved:
 		return fmt.Sprintf("%s removed from %s", e.Name, e.Target)
+	case combat.MoraleToggled:
+		if e.Enabled {
+			return "Morale cues on"
+		}
+		return "Morale cues off"
 	}
 	if text, ok := logText(ev); ok {
 		return text

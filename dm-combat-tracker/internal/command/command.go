@@ -6,9 +6,12 @@ package command
 import (
 	"errors"
 	"fmt"
+	"math/rand/v2"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
+	"time"
 	"unicode"
 
 	"github.com/amoore877/public-projects/dm-combat-tracker/internal/combat"
@@ -30,6 +33,11 @@ const (
 	Redo                  // :redo: make the last undone change again (UR2); no Op
 	Roll                  // :roll: roll Dice, or the last roll when nil (DR2); no Op, nothing changes (D45)
 	InitAll               // :initall: start the quick initiative pass (QI1); no Op
+	Pick                  // :pick: pick random combatants (PK1); no Op, nothing changes (D85)
+	ReadyUsed             // :ready used: remove Readied, and in FixedAnchor offer move-before-trigger (RA3)
+	Mark                  // :mark: bookmark current undo point and write log heading (BM1); no Op
+	Back                  // :back: undo back to a bookmark (BM2); no Op
+	Marks                 // :marks: list bookmarks on the status line (BM3); no Op
 )
 
 // Command is a parsed command.
@@ -38,7 +46,7 @@ type Command struct {
 	Op   Op
 	// Focus is the row to select afterwards (the first target), or zero.
 	Focus combat.RowID
-	// Target is the combatant to remove, for Kind Remove.
+	// Target is the combatant to remove or mark ready-used, for Kind Remove / ReadyUsed.
 	Target combat.RowID
 	// Created, if set, holds the first row Op added once it has run (:add, :fx).
 	Created *combat.RowID
@@ -47,6 +55,78 @@ type Command struct {
 	// Clear is true for `:endcombat clear`, which starts an empty Setup instead
 	// of carrying PCs over (D57).
 	Clear bool
+	// PickPool and PickCount are the eligible targets and count for Kind Pick (PK1).
+	PickPool  []combat.RowID
+	PickCount int
+	// Text is the label for Kind Mark or optional prefix for Kind Back (BM1–BM2).
+	Text string
+	// InitRolls holds any dice rolls made for initiative in :add or :init (RI3).
+	InitRolls   []dice.Result
+	InitRollWho string
+	// AmountRoll holds a rolled/modified amount summary for :dmg/:heal/:temp/:nl (DD5).
+	AmountRoll *AmountRoll
+}
+
+// TargetApplied records one target's final amount and per-part split (DD5).
+type TargetApplied struct {
+	Name   string
+	Amount int
+	Parts  []int
+}
+
+// AmountRoll holds a rolled or modified amount applied to one or more targets (DD3–DD5).
+type AmountRoll struct {
+	Verb    string // "dmg", "heal", "temp", "nl"
+	Adding  bool   // true for +EXPR on temp HP
+	Result  dice.Result
+	Total   int             // base clamped amount before per-target modifiers
+	Base    []int           // base clamped part values before per-target modifiers
+	Targets []TargetApplied // per-target final amount and part breakdown
+}
+
+// FormatAmountRoll builds the DD5 status-line summary, with dice faces last so
+// a narrow terminal cuts them first.
+func FormatAmountRoll(a *AmountRoll) string {
+	if a == nil || len(a.Targets) == 0 {
+		return ""
+	}
+	hasNames := a.Result.Expr.HasNames()
+	breakdown := a.Result.Breakdown()
+	if len(a.Targets) == 1 {
+		t := a.Targets[0]
+		var action string
+		switch {
+		case a.Verb == "dmg":
+			action = fmt.Sprintf("%s took %d damage", t.Name, t.Amount)
+		case a.Verb == "heal":
+			action = fmt.Sprintf("%s healed %d", t.Name, t.Amount)
+		case a.Verb == "nl":
+			action = fmt.Sprintf("%s took %d nonlethal", t.Name, t.Amount)
+		case a.Adding:
+			action = fmt.Sprintf("%s +%d temp HP", t.Name, t.Amount)
+		default:
+			action = fmt.Sprintf("%s temp HP %d", t.Name, t.Amount)
+		}
+		if hasNames {
+			action += fmt.Sprintf(" (%s)", a.Result.PartsSummary(t.Parts))
+		}
+		return fmt.Sprintf("%s · %s = %d · %s", action, a.Result.Expr, a.Total, breakdown)
+	}
+	head := fmt.Sprintf("%s = %d", a.Result.Expr, a.Total)
+	anyDiff := false
+	perTarget := make([]string, len(a.Targets))
+	for i, t := range a.Targets {
+		s := fmt.Sprintf("%s %d", t.Name, t.Amount)
+		if hasNames && !slices.Equal(t.Parts, a.Base) {
+			anyDiff = true
+			s += fmt.Sprintf(" (%s)", a.Result.PartsSummary(t.Parts))
+		}
+		perTarget[i] = s
+	}
+	if hasNames && !anyDiff {
+		return fmt.Sprintf("%s · %s · %s · %s", head, a.Result.PartsSummary(a.Base), strings.Join(perTarget, ", "), breakdown)
+	}
+	return fmt.Sprintf("%s · %s · %s", head, strings.Join(perTarget, ", "), breakdown)
 }
 
 // Spec documents one command, for the help overlay.
@@ -58,27 +138,32 @@ type Spec struct {
 
 // Specs lists every command in the order the help overlay shows them.
 var Specs = []Spec{
-	{":add NAME [xN] INIT HP [pc|npc] [-- NOTE]", ":add Goblin x4 12 7", "add a combatant or numbered group; HP is MAX or CUR/MAX, +N for temp HP"},
+	{":add NAME [xN] INIT [each] HP [pc|npc] [-- NOTE]", ":add Goblin x4 d20+2 each 7", "add a combatant or group; INIT accepts dice (each rolls per member); HP is MAX or CUR/MAX+TEMP"},
 	{":rm TARGET", ":rm goblin 2", "remove a combatant"},
-	{":dmg TARGETS N", ":dmg g1,g3 9", "damage (temp HP first)"},
-	{":heal TARGETS N", ":heal thorin 8", "heal, up to max HP"},
+	{":dmg TARGETS AMOUNT", ":dmg g1,g2/2 2d6+3", "damage (temp HP first); AMOUNT takes dice, /N, *N, named parts, target mods"},
+	{":heal TARGETS AMOUNT", ":heal thorin 2d4+2", "heal, up to max HP; AMOUNT takes dice and modifiers"},
 	{":hp TARGET N", ":hp g2 3", "set HP directly"},
-	{":temp TARGETS [+]N", ":temp mira +5", "set temp HP; +N adds to it"},
-	{":nl TARGETS [=]N", ":nl orc 6", "nonlethal damage; =N sets the total (rulesets that track it)"},
+	{":temp TARGETS [+]AMOUNT", ":temp mira +1d6+2", "set temp HP; + adds to it; AMOUNT takes dice and modifiers"},
+	{":nl TARGETS [=]AMOUNT", ":nl orc 1d8+2", "nonlethal damage; =N sets the total (rulesets that track it)"},
 	{":maxhp TARGET N", ":maxhp orc 24", "set max HP; a lower max brings HP down"},
 	{":cond TARGETS NAME [ROUNDS[e]] [by SOURCE] [-- NOTE]", ":cond g3 dazed 1e by mira", "add a condition (trailing e = end of turn; with a source counts on source's turn)"},
 	{":uncond TARGET NAME", ":uncond g3 prone", "remove a condition"},
+	{":ready TARGET [when TRIGGER] [-- NOTE] | used TARGET", ":ready thorin when g2 -- axe", "ready an action (cues on trigger's turn) or mark it used"},
 	{":fx NAME [ROUNDS[e]] [conc|src] [from SOURCE] [at INIT] [on TARGETS]", ":fx Spirit Guardians 10 conc from mira on g1,g3", "start an effect (e = end of turn; conc/src = ends with its source)"},
 	{":fxadd FX TARGETS", ":fxadd spirit g2", "add effect targets"},
 	{":fxrm FX TARGETS", ":fxrm spirit g1", "remove effect targets"},
 	{":end FX [-- REASON]", ":end spirit -- concentration broken", "end an effect early"},
-	{":init TARGET VALUE", ":init g2 12.35", "set initiative"},
+	{":init TARGET VALUE|DICE", ":init g2 d20+2", "set or roll initiative"},
 	{":initall", "", "quick initiative pass over every combatant"},
 	{":note TARGET TEXT", ":note g1 fleeing", "set the side note (blank clears)"},
 	{":rename TARGET NEWNAME", ":rename g2 Goblin Boss", "rename a combatant or effect"},
 	{":res TARGET NAME VAL [reset]", ":res boss LA 3/3 reset", "set, adjust (+N/-N), or remove (rm) a counter/resource"},
 	{":timer N|rN TEXT | rm NAME", ":timer 3 Bridge collapses", "add a round countdown (in N rounds or at round rN) or cancel one"},
+	{":cue after each|pcs|npcs|WHO TEXT | rm NAME", ":cue after pcs Legendary action", "add or cancel an after-turn cue"},
+	{":morale on|off", ":morale off", "turn the half-group morale cue on or off for this fight"},
+	{":pick [WHO] [N]", ":pick pcs 2", "pick N random combatants (all, pcs, npcs, or list); changes nothing"},
 	{":log TEXT", ":log Thorin shoves the goblin", "write a log entry"},
+	{":mark TEXT  :back [TEXT]  :marks", ":mark Ambush sprung", "bookmark undo history, undo back to a bookmark, or list bookmarks"},
 	{":ruleset NAME", ":ruleset 3.5e", "choose the game ruleset (5e, 3.5e or one from a file); only before combat starts"},
 	{":next  :prev  :start  :endcombat [clear]", "", "turn controls; :endcombat keeps PCs unless clear is given"},
 	{":undo  :redo", "", "take back the last change / make it again"},
@@ -86,7 +171,7 @@ var Specs = []Spec{
 }
 
 // Verbs lists the command names, for completion.
-var Verbs = []string{"add", "rm", "dmg", "heal", "hp", "temp", "nl", "maxhp", "cond", "uncond", "fx", "fxadd", "fxrm", "end", "init", "initall", "note", "rename", "res", "timer", "log", "ruleset", "next", "prev", "start", "endcombat", "undo", "redo", "roll"}
+var Verbs = []string{"add", "rm", "dmg", "heal", "hp", "temp", "nl", "maxhp", "cond", "uncond", "ready", "fx", "fxadd", "fxrm", "end", "init", "initall", "note", "rename", "res", "timer", "cue", "morale", "pick", "log", "mark", "back", "marks", "ruleset", "next", "prev", "start", "endcombat", "undo", "redo", "roll"}
 
 var aliases = map[string]string{
 	"remove": "rm", "damage": "dmg", "condition": "cond", "effect": "fx",
@@ -97,6 +182,12 @@ var aliases = map[string]string{
 // Parse reads one command line (with or without the leading ":") against
 // the current encounter, resolving names to rows.
 func Parse(enc *combat.Encounter, line string) (Command, error) {
+	return ParseRand(enc, line, nil)
+}
+
+// ParseRand is Parse with an explicit random source for rolled initiatives (D80).
+// A nil rng uses a clock-seeded generator.
+func ParseRand(enc *combat.Encounter, line string, rng *rand.Rand) (Command, error) {
 	line = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(line), ":"))
 	verb, rest := line, ""
 	if i := strings.IndexFunc(line, unicode.IsSpace); i >= 0 {
@@ -112,7 +203,7 @@ func Parse(enc *combat.Encounter, line string) (Command, error) {
 	switch verb {
 	case "":
 		return Command{}, errors.New("type a command, e.g. :dmg g1 7")
-	case "next", "prev", "start", "undo", "redo", "initall":
+	case "next", "prev", "start", "undo", "redo", "initall", "marks":
 		if rest != "" {
 			return Command{}, fmt.Errorf(":%s takes no arguments", verb)
 		}
@@ -123,6 +214,8 @@ func Parse(enc *combat.Encounter, line string) (Command, error) {
 			return Command{Kind: Redo}, nil
 		case "initall":
 			return Command{Kind: InitAll}, nil
+		case "marks":
+			return Command{Kind: Marks}, nil
 		case "next":
 			return Command{Kind: Turn, Op: func(e *combat.Encounter) ([]combat.Event, error) { return e.Next() }}, nil
 		case "prev":
@@ -151,7 +244,7 @@ func Parse(enc *combat.Encounter, line string) (Command, error) {
 		}
 		return Command{Kind: Roll, Dice: &e}, nil
 	case "add":
-		return parseAdd(enc, rest)
+		return parseAdd(enc, rest, rng)
 	case "rm":
 		id, err := resolve(enc, rest, combatantRow)
 		if err != nil {
@@ -159,11 +252,13 @@ func Parse(enc *combat.Encounter, line string) (Command, error) {
 		}
 		return Command{Kind: Remove, Target: id}, nil
 	case "dmg", "heal", "temp", "hp", "nl", "maxhp":
-		return parseHP(enc, verb, words)
+		return parseHP(enc, verb, words, rng)
 	case "cond":
 		return parseCond(enc, rest)
 	case "uncond":
 		return parseUncond(enc, words)
+	case "ready":
+		return parseReady(enc, rest)
 	case "fx":
 		return parseFX(enc, words)
 	case "fxadd", "fxrm":
@@ -178,9 +273,9 @@ func Parse(enc *combat.Encounter, line string) (Command, error) {
 		return Command{Focus: id, Op: func(e *combat.Encounter) ([]combat.Event, error) { return e.EndEffect(id, reason) }}, nil
 	case "init":
 		if len(words) < 2 {
-			return Command{}, errors.New("usage: :init TARGET VALUE")
+			return Command{}, errors.New("usage: :init TARGET VALUE|DICE")
 		}
-		v, err := combat.ParseInitiative(words[len(words)-1])
+		v, rolled, err := ParseInitiativeRand(words[len(words)-1], rng)
 		if err != nil {
 			return Command{}, err
 		}
@@ -188,9 +283,16 @@ func Parse(enc *combat.Encounter, line string) (Command, error) {
 		if err != nil {
 			return Command{}, err
 		}
-		return Command{Focus: id, Op: func(e *combat.Encounter) ([]combat.Event, error) {
+		cmd := Command{Focus: id, Op: func(e *combat.Encounter) ([]combat.Event, error) {
 			return e.SetInitiative(id, v, combat.AskToMoveEffects)
-		}}, nil
+		}}
+		if rolled != nil {
+			cmd.InitRolls = []dice.Result{*rolled}
+			if r, ok := enc.Row(id); ok {
+				cmd.InitRollWho = r.Name()
+			}
+		}
+		return cmd, nil
 	case "note":
 		if len(words) == 0 {
 			return Command{}, errors.New("usage: :note TARGET TEXT")
@@ -240,6 +342,30 @@ func Parse(enc *combat.Encounter, line string) (Command, error) {
 			return Command{}, err
 		}
 		return Command{Op: op}, nil
+	case "cue":
+		op, err := ParseCueOp(enc, words)
+		if err != nil {
+			return Command{}, err
+		}
+		return Command{Op: op}, nil
+	case "morale":
+		switch strings.ToLower(rest) {
+		case "on":
+			return Command{Op: func(e *combat.Encounter) ([]combat.Event, error) { return e.SetMorale(true) }}, nil
+		case "off":
+			return Command{Op: func(e *combat.Encounter) ([]combat.Event, error) { return e.SetMorale(false) }}, nil
+		default:
+			return Command{}, errors.New("usage: :morale on|off")
+		}
+	case "pick":
+		return parsePick(enc, words, rest)
+	case "mark":
+		if rest == "" {
+			return Command{}, errors.New("usage: :mark TEXT")
+		}
+		return Command{Kind: Mark, Text: rest}, nil
+	case "back":
+		return Command{Kind: Back, Text: rest}, nil
 	case "log":
 		if rest == "" {
 			return Command{}, errors.New("usage: :log TEXT")
@@ -401,7 +527,55 @@ func resolveTimer(enc *combat.Encounter, query string) (combat.RowID, error) {
 	return matches[0].ID, nil
 }
 
-func parseHP(enc *combat.Encounter, verb string, words []string) (Command, error) {
+// ParsedAmount is either a plain non-negative whole number or a dice/modifier
+// expression (DD3). When Plain is true, Value holds the integer directly.
+type ParsedAmount struct {
+	Plain  bool
+	Value  int
+	Adding bool
+	Expr   dice.Expr
+}
+
+// ParseAmountExpr parses a damage, heal, temp HP, or nonlethal amount (DD3).
+// Plain numbers (including large numbers up to combat.MaxAmount) return
+// Plain=true; dice expressions, modifiers, brackets, and named parts return
+// Plain=false with Expr populated. Leading '-' or '=' are refused; leading '+'
+// is accepted only when allowAdd is true (temp HP).
+func ParseAmountExpr(raw string, allowAdd bool) (ParsedAmount, error) {
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		return ParsedAmount{}, errors.New("enter a number or dice expression (e.g. 2d6+3)")
+	}
+	adding := false
+	text := s
+	if strings.HasPrefix(text, "+") {
+		if !allowAdd {
+			return ParsedAmount{}, fmt.Errorf("%q isn't a whole number of 0 or more", s)
+		}
+		adding = true
+		text = strings.TrimSpace(text[1:])
+		if text == "" || strings.HasPrefix(text, "+") || strings.HasPrefix(text, "-") {
+			return ParsedAmount{}, fmt.Errorf("%q isn't a whole number of 0 or more", s)
+		}
+	}
+	if strings.HasPrefix(text, "-") || strings.HasPrefix(text, "=") {
+		return ParsedAmount{}, fmt.Errorf("%q isn't a whole number of 0 or more", s)
+	}
+	if n, err := strconv.Atoi(text); err == nil && n >= 0 {
+		return ParsedAmount{Plain: true, Value: n, Adding: adding}, nil
+	}
+	expr, err := dice.Parse(text)
+	if err != nil {
+		return ParsedAmount{}, err
+	}
+	if expr.IsPlainNumber() {
+		v := expr.Parts[0].Sum.Terms[0].Node.(*dice.NumNode).Value
+		return ParsedAmount{Plain: true, Value: v, Adding: adding}, nil
+	}
+	return ParsedAmount{Adding: adding, Expr: expr}, nil
+}
+
+func parseHP(enc *combat.Encounter, verb string, words []string, rng *rand.Rand) (Command, error) {
 	usage := map[string]string{"temp": "TARGETS [+]N", "nl": "TARGETS [=]N", "hp": "TARGET N", "maxhp": "TARGET N"}[verb]
 	if usage == "" {
 		usage = "TARGETS N"
@@ -412,51 +586,143 @@ func parseHP(enc *combat.Encounter, verb string, words []string) (Command, error
 	if verb == "nl" && !enc.Rules().Nonlethal {
 		return Command{}, fmt.Errorf("%w (%s)", combat.ErrNoNonlethal, enc.Rules().Name)
 	}
-	raw := words[len(words)-1]
-	text := raw
-	adding := verb == "temp" && strings.HasPrefix(text, "+")
-	setting := verb == "nl" && strings.HasPrefix(text, "=")
-	if adding || setting {
-		text = text[1:]
+	// :hp, :maxhp, and :nl =N take plain numbers only (DD3).
+	if verb == "hp" || verb == "maxhp" || (verb == "nl" && strings.HasPrefix(words[len(words)-1], "=")) {
+		raw := words[len(words)-1]
+		text := raw
+		setting := verb == "nl" && strings.HasPrefix(text, "=")
+		if setting {
+			text = text[1:]
+		}
+		floor := 0
+		switch verb {
+		case "hp":
+			floor = enc.Rules().HPFloor
+		case "maxhp":
+			floor = 1
+		}
+		n, err := strconv.Atoi(text)
+		if err != nil || n < floor || strings.HasPrefix(text, "+") {
+			return Command{}, fmt.Errorf("%q isn't a whole number of %d or more", raw, floor)
+		}
+		ids, err := resolveList(enc, strings.Join(words[:len(words)-1], " "), combatantRow)
+		if err != nil {
+			return Command{}, err
+		}
+		if (verb == "hp" || verb == "maxhp") && len(ids) > 1 {
+			return Command{}, fmt.Errorf(":%s takes one target", verb)
+		}
+		op := each(ids, func(e *combat.Encounter, id combat.RowID) ([]combat.Event, error) {
+			switch verb {
+			case "hp":
+				return e.SetHP(id, n)
+			case "maxhp":
+				return e.SetMaxHP(id, n)
+			default:
+				return e.SetNonlethal(id, n)
+			}
+		})
+		return Command{Focus: ids[0], Op: op}, nil
 	}
-	floor := 0 // amounts are never negative; a set HP can be, down to the ruleset's floor
-	switch verb {
-	case "hp":
-		floor = enc.Rules().HPFloor
-	case "maxhp":
-		floor = 1
-	}
-	n, err := strconv.Atoi(text)
-	if err != nil || n < floor || strings.HasPrefix(text, "+") {
-		return Command{}, fmt.Errorf("%q isn't a whole number of %d or more", raw, floor)
-	}
-	ids, err := resolveList(enc, strings.Join(words[:len(words)-1], " "), combatantRow)
+
+	// :dmg, :heal, :temp, :nl accept dice, modifiers, named parts, and per-target mods (DD1–DD4).
+	targets, amtWords, err := splitTargetAmounts(enc, words)
 	if err != nil {
 		return Command{}, err
 	}
-	if (verb == "hp" || verb == "maxhp") && len(ids) > 1 {
-		return Command{}, fmt.Errorf(":%s takes one target", verb)
+	amtText := strings.Join(amtWords, " ")
+	parsed, err := ParseAmountExpr(amtText, verb == "temp")
+	if err != nil {
+		return Command{}, err
 	}
-	op := each(ids, func(e *combat.Encounter, id combat.RowID) ([]combat.Event, error) {
-		switch {
-		case verb == "dmg":
-			return e.Damage(id, n)
-		case verb == "heal":
-			return e.Heal(id, n)
-		case verb == "hp":
-			return e.SetHP(id, n)
-		case verb == "maxhp":
-			return e.SetMaxHP(id, n)
-		case verb == "nl" && setting:
-			return e.SetNonlethal(id, n)
-		case verb == "nl":
-			return e.NonlethalDamage(id, n)
-		case adding:
-			return e.AddTempHP(id, n)
+
+	anyTargetMods := false
+	for _, t := range targets {
+		if len(t.Mods) > 0 {
+			anyTargetMods = true
+			break
 		}
+	}
+
+	// Plain number without any per-target modifiers: quiet fast path (keeps existing behavior).
+	if parsed.Plain && !anyTargetMods {
+		ids := make([]combat.RowID, len(targets))
+		for i, t := range targets {
+			ids[i] = t.ID
+		}
+		n, adding := parsed.Value, parsed.Adding
+		op := each(ids, func(e *combat.Encounter, id combat.RowID) ([]combat.Event, error) {
+			return applyHPVerb(e, verb, adding, id, n)
+		})
+		return Command{Focus: ids[0], Op: op}, nil
+	}
+
+	expr := parsed.Expr
+	if parsed.Plain {
+		expr = dice.Expr{Parts: []dice.Part{{Sign: 1, Sum: &dice.SumNode{Terms: []dice.SignedTerm{{Sign: 1, Node: &dice.NumNode{Value: parsed.Value}}}}}}}
+	}
+	// Validate every target's modifiers before rolling or mutating anything (DD4, D28).
+	for _, t := range targets {
+		if err := expr.ValidateTargetMods(t.Mods); err != nil {
+			return Command{}, err
+		}
+	}
+	// Roll once and compute each target's clamped amount (DD3–DD4, D49).
+	res := expr.Roll(ensureRand(rng))
+	baseTotal, baseParts, err := res.Amount(nil)
+	if err != nil {
+		return Command{}, err
+	}
+	applied := make([]TargetApplied, len(targets))
+	amounts := make([]int, len(targets))
+	for i, t := range targets {
+		amt, parts, err := res.Amount(t.Mods)
+		if err != nil {
+			return Command{}, err
+		}
+		amt = min(amt, combat.MaxAmount)
+		amounts[i] = amt
+		applied[i] = TargetApplied{Name: t.Name, Amount: amt, Parts: parts}
+	}
+	adding := parsed.Adding
+	op := func(e *combat.Encounter) ([]combat.Event, error) {
+		var out []combat.Event
+		for i, t := range targets {
+			evs, err := applyHPVerb(e, verb, adding, t.ID, amounts[i])
+			if err != nil {
+				return out, err
+			}
+			out = append(out, evs...)
+		}
+		return out, nil
+	}
+	return Command{
+		Focus: targets[0].ID,
+		Op:    op,
+		AmountRoll: &AmountRoll{
+			Verb:    verb,
+			Adding:  adding,
+			Result:  res,
+			Total:   baseTotal,
+			Base:    baseParts,
+			Targets: applied,
+		},
+	}, nil
+}
+
+func applyHPVerb(e *combat.Encounter, verb string, adding bool, id combat.RowID, n int) ([]combat.Event, error) {
+	switch {
+	case verb == "dmg":
+		return e.Damage(id, n)
+	case verb == "heal":
+		return e.Heal(id, n)
+	case verb == "nl":
+		return e.NonlethalDamage(id, n)
+	case adding:
+		return e.AddTempHP(id, n)
+	default:
 		return e.SetTempHP(id, n)
-	})
-	return Command{Focus: ids[0], Op: op}, nil
+	}
 }
 
 func parseCond(enc *combat.Encounter, rest string) (Command, error) {
@@ -668,8 +934,8 @@ func parseFXTargets(enc *combat.Encounter, verb string, words []string) (Command
 // groupToken matches a group size such as "x4" or "×4".
 var groupToken = regexp.MustCompile(`^[xX×](\d+)$`)
 
-func parseAdd(enc *combat.Encounter, rest string) (Command, error) {
-	usage := errors.New("usage: :add NAME [xN] INIT HP [pc|npc] [-- NOTE]")
+func parseAdd(enc *combat.Encounter, rest string, rng *rand.Rand) (Command, error) {
+	usage := errors.New("usage: :add NAME [xN] INIT [each] HP [pc|npc] [-- NOTE]")
 	head, note, _ := strings.Cut(rest, "--")
 	words := strings.Fields(head)
 	kind := combat.NPC
@@ -687,13 +953,22 @@ func parseAdd(enc *combat.Encounter, rest string) (Command, error) {
 	hpText := strings.TrimSuffix(strings.ToLower(words[len(words)-1]), "hp")
 	beforeHP := words[:len(words)-1]
 	initStart := len(beforeHP) - 1
-	for initStart > 0 && (strings.HasPrefix(beforeHP[initStart], ",") || strings.HasSuffix(beforeHP[initStart-1], ",")) {
+	initText := ""
+	if initStart >= 1 && strings.EqualFold(beforeHP[initStart], "each") {
 		initStart--
+		if initStart == 0 {
+			return Command{}, usage
+		}
+		initText = beforeHP[initStart] + " each"
+	} else {
+		for initStart > 0 && (strings.HasPrefix(beforeHP[initStart], ",") || strings.HasSuffix(beforeHP[initStart-1], ",")) {
+			initStart--
+		}
+		if initStart == 0 {
+			return Command{}, usage
+		}
+		initText = strings.Join(beforeHP[initStart:], "")
 	}
-	if initStart == 0 {
-		return Command{}, usage
-	}
-	initText := strings.Join(beforeHP[initStart:], "")
 	nameWords := beforeHP[:initStart]
 
 	count := 0
@@ -710,13 +985,13 @@ func parseAdd(enc *combat.Encounter, rest string) (Command, error) {
 	if err != nil {
 		return Command{}, err
 	}
-	init, inits, err := ParseAddInitiative(initText, count)
+	init, inits, rolls, err := ParseAddInitiativeRand(initText, count, rng)
 	if err != nil {
 		return Command{}, err
 	}
 	spec := combat.CombatantSpec{Name: name, Kind: kind, Initiative: init, MaxHP: maxHP, HP: cur, TempHP: temp, Note: strings.TrimSpace(note)}
 	created := new(combat.RowID)
-	return Command{Created: created, Op: func(e *combat.Encounter) ([]combat.Event, error) {
+	cmd := Command{Created: created, InitRolls: rolls, Op: func(e *combat.Encounter) ([]combat.Event, error) {
 		if count == 0 {
 			id, evs, err := e.Add(spec)
 			*created = id
@@ -727,38 +1002,369 @@ func parseAdd(enc *combat.Encounter, rest string) (Command, error) {
 			*created = ids[0]
 		}
 		return evs, err
-	}}, nil
+	}}
+	if len(rolls) == 1 {
+		if count > 0 {
+			cmd.InitRollWho = fmt.Sprintf("%s ×%d", name, count)
+		} else {
+			cmd.InitRollWho = name
+		}
+	}
+	return cmd, nil
+}
+
+func ensureRand(rng *rand.Rand) *rand.Rand {
+	if rng != nil {
+		return rng
+	}
+	n := uint64(time.Now().UnixNano())
+	return rand.New(rand.NewPCG(n, n>>1|1))
+}
+
+// ParseInitiativeRand reads one initiative, rolling a dice expression when
+// text contains 'd' or 'D' (RI1, D80).
+func ParseInitiativeRand(text string, rng *rand.Rand) (combat.Initiative, *dice.Result, error) {
+	s := strings.TrimSpace(text)
+	if strings.ContainsAny(s, "dD") {
+		expr, err := dice.Parse(s)
+		if err != nil {
+			return 0, nil, err
+		}
+		res := expr.Roll(ensureRand(rng))
+		return combat.InitiativeFromInt(res.Total), &res, nil
+	}
+	v, err := combat.ParseInitiative(s)
+	return v, nil, err
 }
 
 // ParseAddInitiative reads one initiative, or for a group (count > 0) either
 // one whole number to share with auto-filled decimals or one value per
 // member, comma-separated (D25).
 func ParseAddInitiative(text string, count int) (combat.Initiative, []combat.Initiative, error) {
-	parts := strings.Split(text, ",")
-	if count == 0 || len(parts) == 1 {
-		v, err := combat.ParseInitiative(text)
+	v, inits, _, err := ParseAddInitiativeRand(text, count, nil)
+	return v, inits, err
+}
+
+// ParseAddInitiativeRand is ParseAddInitiative with dice rolling (RI1–RI2, D80).
+// A dice expression rolls once to share across a group; a trailing "each" rolls
+// once per member.
+func ParseAddInitiativeRand(text string, count int, rng *rand.Rand) (combat.Initiative, []combat.Initiative, []dice.Result, error) {
+	s := strings.TrimSpace(text)
+	fields := strings.Fields(s)
+	if len(fields) >= 1 && strings.EqualFold(fields[len(fields)-1], "each") {
+		if count == 0 {
+			return 0, nil, nil, errors.New("each is only for groups (e.g. Goblin x4 d20+2 each 7)")
+		}
+		exprText := strings.TrimSpace(strings.Join(fields[:len(fields)-1], " "))
+		if !strings.ContainsAny(exprText, "dD") {
+			return 0, nil, nil, errors.New("each needs a dice roll (e.g. d20+2 each)")
+		}
+		expr, err := dice.Parse(exprText)
 		if err != nil {
-			return 0, nil, err
+			return 0, nil, nil, err
+		}
+		r := ensureRand(rng)
+		inits := make([]combat.Initiative, count)
+		rolls := make([]dice.Result, count)
+		for i := range count {
+			res := expr.Roll(r)
+			inits[i] = combat.InitiativeFromInt(res.Total)
+			rolls[i] = res
+		}
+		return inits[0], inits, rolls, nil
+	}
+	if !strings.Contains(s, ",") && strings.ContainsAny(s, "dD") {
+		expr, err := dice.Parse(s)
+		if err != nil {
+			return 0, nil, nil, err
+		}
+		res := expr.Roll(ensureRand(rng))
+		v := combat.InitiativeFromInt(res.Total)
+		if count > 0 {
+			if _, err := combat.GroupFill(v, count); err != nil {
+				return 0, nil, nil, err
+			}
+		}
+		return v, nil, []dice.Result{res}, nil
+	}
+	parts := strings.Split(s, ",")
+	if count == 0 || len(parts) == 1 {
+		v, err := combat.ParseInitiative(s)
+		if err != nil {
+			return 0, nil, nil, err
 		}
 		if count > 0 {
 			if _, err := combat.GroupFill(v, count); err != nil {
-				return 0, nil, errors.New("a shared group initiative must be a whole number; or give one value per member, separated by commas")
+				return 0, nil, nil, errors.New("a shared group initiative must be a whole number; or give one value per member, separated by commas")
 			}
 		}
-		return v, nil, nil
+		return v, nil, nil, nil
 	}
 	if len(parts) != count {
-		return 0, nil, fmt.Errorf("need %d initiatives, got %d", count, len(parts))
+		return 0, nil, nil, fmt.Errorf("need %d initiatives, got %d", count, len(parts))
 	}
 	out := make([]combat.Initiative, count)
 	for i, p := range parts {
 		v, err := combat.ParseInitiative(p)
 		if err != nil {
-			return 0, nil, err
+			return 0, nil, nil, err
 		}
 		out[i] = v
 	}
-	return out[0], out, nil
+	return out[0], out, nil, nil
+}
+
+// FormatInitRolls builds the status-line notice for rolled initiatives (RI3, D81).
+func FormatInitRolls(who string, rolls []dice.Result, evs []combat.Event) string {
+	if len(rolls) == 0 {
+		return ""
+	}
+	if len(rolls) == 1 {
+		r := rolls[0]
+		return fmt.Sprintf("%s rolled %d (%s: %s)", who, r.Total, r.Expr, r.Breakdown())
+	}
+	var names []string
+	for _, ev := range evs {
+		if a, ok := ev.(combat.CombatantAdded); ok {
+			names = append(names, a.Name)
+		}
+	}
+	parts := make([]string, len(rolls))
+	faces := make([]string, len(rolls))
+	for i, r := range rolls {
+		name := fmt.Sprintf("#%d", i+1)
+		if i < len(names) {
+			name = names[i]
+		}
+		parts[i] = fmt.Sprintf("%s %d", name, r.Total)
+		faces[i] = r.Breakdown()
+	}
+	return fmt.Sprintf("%s (%s: %s)", strings.Join(parts, " · "), rolls[0].Expr, strings.Join(faces, ", "))
+}
+
+// ParseCueOp parses a cue expression ("after each|pcs|npcs|WHO TEXT" or
+// "rm NAME") into a combat Op. Shared by `:cue` and the TUI `A` prompt (CU1, CU3).
+func ParseCueOp(enc *combat.Encounter, words []string) (Op, error) {
+	usage := errors.New("usage: after each|pcs|npcs|WHO TEXT, or rm NAME")
+	if len(words) < 2 {
+		return nil, usage
+	}
+	if strings.EqualFold(words[0], "rm") {
+		id, err := ResolveCue(enc, strings.Join(words[1:], " "))
+		if err != nil {
+			return nil, err
+		}
+		return func(e *combat.Encounter) ([]combat.Event, error) { return e.RemoveCue(id) }, nil
+	}
+	if !strings.EqualFold(words[0], "after") {
+		return nil, usage
+	}
+	args := words[1:]
+	if len(args) < 2 {
+		return nil, usage
+	}
+	var after, name string
+	switch strings.ToLower(args[0]) {
+	case "each", "pcs", "npcs":
+		after = strings.ToLower(args[0])
+		name = strings.TrimSpace(strings.Join(args[1:], " "))
+	default:
+		ids, restWords, err := splitTarget(enc, args, combatantRow, 1)
+		if err != nil {
+			return nil, err
+		}
+		if len(ids) != 1 {
+			return nil, errors.New("cue after takes one combatant")
+		}
+		after = combat.CueAfterCombatant(ids[0])
+		name = strings.TrimSpace(strings.Join(restWords, " "))
+	}
+	if name == "" {
+		return nil, errors.New("cue text is required")
+	}
+	return func(e *combat.Encounter) ([]combat.Event, error) {
+		_, evs, err := e.AddCue(name, after)
+		return evs, err
+	}, nil
+}
+
+// ResolveCue matches a cue by exact name or unique prefix (case-insensitive).
+func ResolveCue(enc *combat.Encounter, query string) (combat.RowID, error) {
+	q := strings.ToLower(strings.TrimSpace(query))
+	if q == "" {
+		return 0, errors.New("name the cue to cancel")
+	}
+	var exact, prefix []*combat.Cue
+	for _, c := range enc.Cues {
+		n := strings.ToLower(c.Name)
+		if n == q {
+			exact = append(exact, c)
+		} else if strings.HasPrefix(n, q) {
+			prefix = append(prefix, c)
+		}
+	}
+	matches := exact
+	if len(matches) == 0 {
+		matches = prefix
+	}
+	if len(matches) == 0 {
+		return 0, fmt.Errorf("no cue matching %q", query)
+	}
+	if len(matches) > 1 {
+		names := make([]string, len(matches))
+		for i, c := range matches {
+			names[i] = c.Name
+		}
+		return 0, fmt.Errorf("%q matches more than one cue: %s", query, strings.Join(names, ", "))
+	}
+	return matches[0].ID, nil
+}
+
+func parsePick(enc *combat.Encounter, words []string, rest string) (Command, error) {
+	count := 1
+	var candidates []combat.RowID
+	collect := func(filter func(*combat.Combatant) bool) {
+		for _, r := range enc.Order() {
+			if r.Combatant != nil && filter(r.Combatant) {
+				candidates = append(candidates, r.Combatant.ID)
+			}
+		}
+	}
+	switch len(words) {
+	case 0:
+		collect(func(*combat.Combatant) bool { return true })
+	case 1:
+		switch strings.ToLower(words[0]) {
+		case "all":
+			collect(func(*combat.Combatant) bool { return true })
+		case "pcs":
+			collect(func(c *combat.Combatant) bool { return c.Kind == combat.PC })
+		case "npcs":
+			collect(func(c *combat.Combatant) bool { return c.Kind == combat.NPC })
+		default:
+			if n, err := strconv.Atoi(words[0]); err == nil && !strings.HasPrefix(words[0], "+") {
+				if n < 1 {
+					return Command{}, errors.New("pick count must be at least 1")
+				}
+				count = n
+				collect(func(*combat.Combatant) bool { return true })
+			} else {
+				ids, err := resolveList(enc, words[0], combatantRow)
+				if err != nil {
+					return Command{}, err
+				}
+				candidates = ids
+			}
+		}
+	default:
+		switch strings.ToLower(words[0]) {
+		case "all", "pcs", "npcs":
+			if len(words) != 2 {
+				return Command{}, errors.New("usage: :pick [all|pcs|npcs|TARGETS] [N]")
+			}
+			n, err := strconv.Atoi(words[1])
+			if err != nil || n < 1 || strings.HasPrefix(words[1], "+") {
+				return Command{}, fmt.Errorf("%q isn't a pick count of 1 or more", words[1])
+			}
+			count = n
+			switch strings.ToLower(words[0]) {
+			case "all":
+				collect(func(*combat.Combatant) bool { return true })
+			case "pcs":
+				collect(func(c *combat.Combatant) bool { return c.Kind == combat.PC })
+			case "npcs":
+				collect(func(c *combat.Combatant) bool { return c.Kind == combat.NPC })
+			}
+		default:
+			// Try resolving the whole string first (e.g. ":pick goblin 2"),
+			// otherwise read a trailing number as N (e.g. ":pick g1,g2 2").
+			if ids, err := resolveList(enc, rest, combatantRow); err == nil {
+				candidates = ids
+			} else if n, numErr := strconv.Atoi(words[len(words)-1]); numErr == nil && !strings.HasPrefix(words[len(words)-1], "+") {
+				if n < 1 {
+					return Command{}, errors.New("pick count must be at least 1")
+				}
+				ids, err := resolveList(enc, strings.Join(words[:len(words)-1], " "), combatantRow)
+				if err != nil {
+					return Command{}, err
+				}
+				candidates, count = ids, n
+			} else {
+				return Command{}, err
+			}
+		}
+	}
+	var pool []combat.RowID
+	for _, id := range candidates {
+		c, ok := enc.Combatant(id)
+		if !ok {
+			continue
+		}
+		if st := enc.HealthState(c); st != nil && strings.EqualFold(st.Name, "dead") {
+			continue
+		}
+		pool = append(pool, id)
+	}
+	if len(pool) == 0 {
+		return Command{}, errors.New("no eligible combatants to pick from")
+	}
+	return Command{Kind: Pick, PickPool: pool, PickCount: count}, nil
+}
+
+func parseReady(enc *combat.Encounter, rest string) (Command, error) {
+	usage := errors.New("usage: :ready TARGET [when TRIGGER] [-- NOTE] | :ready used TARGET")
+	head, note, _ := strings.Cut(rest, "--")
+	note = strings.TrimSpace(note)
+	words := strings.Fields(head)
+	if len(words) == 0 {
+		return Command{}, usage
+	}
+	if strings.EqualFold(words[0], "used") {
+		if len(words) < 2 || note != "" {
+			return Command{}, errors.New("usage: :ready used TARGET")
+		}
+		id, err := resolve(enc, strings.Join(words[1:], " "), combatantRow)
+		if err != nil {
+			return Command{}, err
+		}
+		return Command{Kind: ReadyUsed, Focus: id, Target: id, Op: func(e *combat.Encounter) ([]combat.Event, error) {
+			return e.UseReadied(id)
+		}}, nil
+	}
+	whenIdx := -1
+	for i, w := range words {
+		if strings.EqualFold(w, "when") {
+			whenIdx = i
+			break
+		}
+	}
+	var id, trigger combat.RowID
+	var err error
+	if whenIdx >= 0 {
+		if whenIdx == 0 {
+			return Command{}, errors.New("missing combatant before when")
+		}
+		if whenIdx == len(words)-1 {
+			return Command{}, errors.New("missing trigger after when")
+		}
+		id, err = resolve(enc, strings.Join(words[:whenIdx], " "), combatantRow)
+		if err != nil {
+			return Command{}, err
+		}
+		trigger, err = resolve(enc, strings.Join(words[whenIdx+1:], " "), combatantRow)
+		if err != nil {
+			return Command{}, fmt.Errorf("trigger: %w", err)
+		}
+	} else {
+		id, err = resolve(enc, strings.Join(words, " "), combatantRow)
+		if err != nil {
+			return Command{}, err
+		}
+	}
+	return Command{Focus: id, Op: func(e *combat.Encounter) ([]combat.Event, error) {
+		_, evs, err := e.Ready(id, trigger, note)
+		return evs, err
+	}}, nil
 }
 
 // ParseHP reads "44" (full health) or "31/44", either with an optional

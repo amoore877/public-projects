@@ -82,6 +82,12 @@ func hpText(c *combat.Combatant, state *combat.HealthState) string {
 func conditionsText(enc *combat.Encounter, c *combat.Combatant) string {
 	var parts []string
 	for _, cond := range c.Conditions {
+		if cond.TriggerID != 0 {
+			if trig, ok := enc.Combatant(cond.TriggerID); ok {
+				parts = append(parts, fmt.Sprintf("%s → %s", cond.Name, trig.Name))
+				continue
+			}
+		}
 		var extra []string
 		if cond.Remaining != nil {
 			dur := fmt.Sprint(*cond.Remaining)

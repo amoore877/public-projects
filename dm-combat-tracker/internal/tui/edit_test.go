@@ -57,7 +57,7 @@ func TestDamageHealTemp(t *testing.T) {
 	}
 	typeText(m, "abc")
 	press(m, "enter")
-	if m.overlay == nil || !strings.Contains(screen(m), `"abc" isn't a whole number`) {
+	if m.overlay == nil || !strings.Contains(screen(m), `A roll can't start with 'a'`) {
 		t.Fatalf("bad input should keep the prompt open with an error:\n%s", screen(m))
 	}
 	press(m, "ctrl+u")

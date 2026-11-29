@@ -83,6 +83,18 @@ func (w *Writer) Entry(m combat.EventMeta, text string) error {
 	return w.flush(r, nil)
 }
 
+// Heading writes a level-3 heading under the current round heading, for
+// bookmarks (BM1, D88).
+func (w *Writer) Heading(m combat.EventMeta, text string) error {
+	r := w.renderer()
+	r.ensureHeader(m)
+	if r.round == 0 && m.Round > 0 {
+		r.roundHeading(m.Round)
+	}
+	r.block("### " + oneLine(text))
+	return w.flush(r, nil)
+}
+
 // Resync sets where the writer thinks the log stands, after the encounter
 // was put back to an earlier state (an undo or redo). The next round
 // heading is written again if the restored round is before it.
@@ -263,6 +275,9 @@ func logText(ev combat.Event) (string, bool) {
 
 	case combat.ConditionApplied:
 		var extra []string
+		if e.Trigger != "" {
+			extra = append(extra, "when "+e.Trigger)
+		}
 		if e.Remaining != nil {
 			dur := plural(*e.Remaining, "round")
 			if e.EndOfTurn {
@@ -282,6 +297,8 @@ func logText(ev combat.Event) (string, bool) {
 		return fmt.Sprintf("%s removed from %s", e.Condition, e.Target), true
 	case combat.ConditionExpired:
 		return fmt.Sprintf("%s expired on %s", e.Condition, e.Target), true
+	case combat.ReadiedUsed:
+		return "Readied action used: " + e.Target, true
 
 	case combat.EffectStarted:
 		var extra []string
@@ -331,6 +348,14 @@ func logText(ev combat.Event) (string, bool) {
 		return "Timer cancelled: " + e.Name, true
 	case combat.TimerExpired:
 		return "⏱ " + e.Name, true
+
+	case combat.CueAdded:
+		return fmt.Sprintf("Cue set: %s (after %s)", e.Name, e.After), true
+	case combat.CueRemoved:
+		return "Cue cancelled: " + e.Name, true
+
+	case combat.MoraleNoted:
+		return fmt.Sprintf("⚑ %s: %d of %d down", combat.PluralGroup(e.Group), e.Down, e.Total), true
 
 		// Not logged: TurnStarted (the turn holder is on every line), HP
 		// arithmetic (Damaged, Healed, HPSet, TempHPSet, NonlethalDamaged,

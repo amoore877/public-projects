@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/amoore877/public-projects/dm-combat-tracker/internal/combat"
 	"github.com/amoore877/public-projects/dm-combat-tracker/internal/journal"
@@ -15,14 +16,16 @@ const UndoLimit = 100
 var (
 	ErrNothingToUndo = errors.New("nothing to undo")
 	ErrNothingToRedo = errors.New("nothing to redo")
+	ErrNoBookmark    = errors.New("no bookmark")
 )
 
 // step is one change the DM made: one successful Apply that emitted events
-// (D39, D40).
+// (D39, D40), or a labelled bookmark when mark is non-empty (D88).
 type step struct {
 	before, after []byte         // the encounter as JSON, either side of the change
 	events        []combat.Event // what the change emitted, for the UI to describe
 	logged        []string       // the log lines it wrote (journal.Texts); nil if none
+	mark          string         // bookmark label (BM1, D88); empty for normal changes
 }
 
 func snapshot(enc *combat.Encounter) []byte {
@@ -44,7 +47,7 @@ func (s *Session) record(st step, ended, merge bool) {
 		s.undo = nil
 		return
 	}
-	if merge && len(s.undo) > 0 {
+	if merge && len(s.undo) > 0 && s.undo[len(s.undo)-1].mark == "" {
 		top := &s.undo[len(s.undo)-1]
 		top.after = st.after
 		top.events = append(top.events, st.events...)
@@ -57,16 +60,140 @@ func (s *Session) record(st step, ended, merge bool) {
 	}
 }
 
-// UndoDepth reports how many steps can be undone and redone.
-func (s *Session) UndoDepth() (undo, redo int) { return len(s.undo), len(s.redo) }
+// UndoDepth reports how many undoable and redoable changes are on the stack
+// (excluding bookmark markers).
+func (s *Session) UndoDepth() (undo, redo int) {
+	for _, st := range s.undo {
+		if st.mark == "" {
+			undo++
+		}
+	}
+	for _, st := range s.redo {
+		if st.mark == "" {
+			redo++
+		}
+	}
+	return undo, redo
+}
+
+// Mark places a labelled bookmark at the current point in undo history and
+// writes a heading in the combat log (BM1, D88).
+func (s *Session) Mark(label string) (Outcome, error) {
+	label = strings.TrimSpace(label)
+	if label == "" {
+		return Outcome{}, fmt.Errorf("%w: bookmark label is required", combat.ErrInvalid)
+	}
+	hadLog := s.enc.LogPath != ""
+	s.bindLog()
+	snap := snapshot(s.enc)
+	s.record(step{before: snap, after: snap, mark: label}, false, false)
+
+	var out Outcome
+	if !hadLog {
+		out.SaveErr = s.save()
+	}
+	meta := s.enc.Meta()
+	out.Logged, out.LogErr = s.logWith(func(w *journal.Writer) error {
+		return w.Heading(meta, "🔖 "+label)
+	})
+	return out, nil
+}
+
+// Marks lists the bookmark labels currently in undo history, newest first (BM3).
+func (s *Session) Marks() []string {
+	var out []string
+	for i := len(s.undo) - 1; i >= 0; i-- {
+		if s.undo[i].mark != "" {
+			out = append(out, s.undo[i].mark)
+		}
+	}
+	return out
+}
+
+// Back undoes every step down to the latest bookmark (or the latest bookmark
+// matching prefix, case-insensitively) as one batch, leaving the bookmark in
+// place so a second Back steps to the bookmark before it (BM2, D88).
+func (s *Session) Back(prefix string) (label string, count int, out Outcome, err error) {
+	q := strings.ToLower(strings.TrimSpace(prefix))
+	idx := -1
+	hasRealAbove := false
+	topMark := ""
+
+	if q == "" {
+		for i := len(s.undo) - 1; i >= 0; i-- {
+			st := s.undo[i]
+			if st.mark != "" {
+				if hasRealAbove {
+					idx = i
+					break
+				}
+				if topMark == "" {
+					topMark = st.mark
+				}
+				continue
+			}
+			hasRealAbove = true
+		}
+		if idx < 0 {
+			if topMark != "" {
+				return "", 0, Outcome{}, fmt.Errorf("already at bookmark %q (no earlier bookmark)", topMark)
+			}
+			return "", 0, Outcome{}, fmt.Errorf("%w (or it fell off the %d-step undo limit)", ErrNoBookmark, UndoLimit)
+		}
+	} else {
+		for i := len(s.undo) - 1; i >= 0; i-- {
+			st := s.undo[i]
+			if st.mark != "" && strings.HasPrefix(strings.ToLower(st.mark), q) {
+				idx = i
+				break
+			}
+			if st.mark == "" {
+				hasRealAbove = true
+			}
+		}
+		if idx < 0 {
+			return "", 0, Outcome{}, fmt.Errorf("%w matching %q (or it fell off the %d-step undo limit)", ErrNoBookmark, strings.TrimSpace(prefix), UndoLimit)
+		}
+		if !hasRealAbove {
+			return "", 0, Outcome{}, fmt.Errorf("already at bookmark %q", s.undo[idx].mark)
+		}
+	}
+
+	label = s.undo[idx].mark
+	targetSnap := s.undo[idx].after
+	for i := len(s.undo) - 1; i > idx; i-- {
+		st := s.undo[i]
+		s.redo = append(s.redo, st)
+		if st.mark == "" {
+			count++
+		}
+	}
+	s.undo = s.undo[:idx+1]
+
+	out = Outcome{Undid: true}
+	unit := "changes"
+	if count == 1 {
+		unit = "change"
+	}
+	meta := s.enc.Meta()
+	text := fmt.Sprintf("↶ Back to 🔖 %s (%d %s)", label, count, unit)
+	out.Logged, out.LogErr = s.logWith(func(w *journal.Writer) error { return w.Entry(meta, text) })
+	out.SaveErr = s.restore(targetSnap)
+	return label, count, out, nil
+}
 
 // Undo puts the encounter back as it was before the last change (UR1). If
 // that change wrote log lines, an "Undone: …" line says so (D42). The state
 // is saved as after any change. The Outcome's Events are the undone
 // change's, so the UI can name it; Undid is set.
 func (s *Session) Undo() (Outcome, error) {
-	if len(s.undo) == 0 {
+	u, _ := s.UndoDepth()
+	if u == 0 {
 		return Outcome{}, ErrNothingToUndo
+	}
+	for len(s.undo) > 0 && s.undo[len(s.undo)-1].mark != "" {
+		s.redo = append(s.redo, s.undo[len(s.undo)-1])
+		s.undo = s.undo[:len(s.undo)-1]
 	}
 	st := s.undo[len(s.undo)-1]
 	s.undo = s.undo[:len(s.undo)-1]
@@ -88,8 +215,13 @@ func (s *Session) Undo() (Outcome, error) {
 // Redo makes the last undone change again (UR2), writing its log lines
 // again marked "(redone)" (D42).
 func (s *Session) Redo() (Outcome, error) {
-	if len(s.redo) == 0 {
+	_, r := s.UndoDepth()
+	if r == 0 {
 		return Outcome{}, ErrNothingToRedo
+	}
+	for len(s.redo) > 0 && s.redo[len(s.redo)-1].mark != "" {
+		s.undo = append(s.undo, s.redo[len(s.redo)-1])
+		s.redo = s.redo[:len(s.redo)-1]
 	}
 	st := s.redo[len(s.redo)-1]
 	s.redo = s.redo[:len(s.redo)-1]

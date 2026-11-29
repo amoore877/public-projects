@@ -11,5 +11,8 @@
   ],
   "breaksConcentration": [
     "down", "Incapacitated", "Paralyzed", "Petrified", "Stunned", "Unconscious"
+  ],
+  "reminders": [
+    {"condition": "Concentrating", "text": "{name}: concentration save DC {max(10, half)}"}
   ]
 }

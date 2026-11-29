@@ -37,7 +37,7 @@ func (m *Model) promptCommand() overlay {
 			m.help, m.helpOff = true, 0
 			return nil, nil
 		}
-		cmd, err := command.Parse(m.sess.Encounter(), text)
+		cmd, err := command.ParseRand(m.sess.Encounter(), text, m.rng)
 		if err != nil {
 			return p, err
 		}
@@ -83,6 +83,56 @@ func (m *Model) runCommand(cmd command.Command, p *inputPrompt) (overlay, error)
 		return nil, nil
 	case command.InitAll:
 		return m.promptInitPass(), nil
+	case command.Pick:
+		pool := append([]combat.RowID(nil), cmd.PickPool...)
+		m.rng.Shuffle(len(pool), func(i, j int) { pool[i], pool[j] = pool[j], pool[i] })
+		k := min(cmd.PickCount, len(pool))
+		picks := pool[:k]
+		names := make([]string, 0, k)
+		enc := m.sess.Encounter()
+		for _, id := range picks {
+			if c, ok := enc.Combatant(id); ok {
+				names = append(names, c.Name)
+			}
+		}
+		if len(picks) > 0 {
+			m.selected = picks[0]
+			m.syncSelection()
+		}
+		m.info(fmt.Sprintf("🎲 Picked %s (of %d)", strings.Join(names, ", "), len(pool)))
+		return nil, nil
+	case command.Mark:
+		out, err := m.sess.Mark(cmd.Text)
+		if err != nil {
+			return p, err
+		}
+		m.trackIO(out)
+		if m.msg == "" {
+			m.info("🔖 Marked: " + cmd.Text)
+		}
+		return nil, nil
+	case command.Back:
+		label, count, out, err := m.sess.Back(cmd.Text)
+		if err != nil {
+			return p, err
+		}
+		m.trackIO(out)
+		if cur := m.sess.Encounter().Current; cur != 0 {
+			m.selected = cur
+		}
+		m.syncSelection()
+		if m.msg == "" {
+			m.info(fmt.Sprintf("↶ Back to 🔖 %s (%s) · U redoes", label, plural(count, "change", "changes")))
+		}
+		return nil, nil
+	case command.Marks:
+		marks := m.sess.Marks()
+		if len(marks) == 0 {
+			m.info("No bookmarks")
+		} else {
+			m.info("🔖 " + strings.Join(marks, " · "))
+		}
+		return nil, nil
 	}
 	out, err := m.run(session.Op(cmd.Op))
 	if err != nil {
@@ -95,6 +145,14 @@ func (m *Model) runCommand(cmd command.Command, p *inputPrompt) (overlay, error)
 		}
 		return p, err
 	}
+	if cmd.Kind == command.ReadyUsed && m.sess.Encounter().Rules().FixedAnchor && m.chain == nil {
+		for _, ev := range out.Events {
+			if ru, ok := ev.(combat.ReadiedUsed); ok && ru.TriggerID != 0 && ru.Trigger != "" {
+				m.chain = m.askMoveBeforeTrigger(ru.TargetID, ru.TriggerID, ru.Target, ru.Trigger)
+				break
+			}
+		}
+	}
 	switch {
 	case m.notePassedTurn(out.Events):
 	case cmd.Kind == command.Turn || hasTurnStarted(out.Events):
@@ -104,6 +162,18 @@ func (m *Model) runCommand(cmd command.Command, p *inputPrompt) (overlay, error)
 		m.selected = *cmd.Created
 	case cmd.Focus != 0:
 		m.selected = cmd.Focus
+	}
+	if len(cmd.InitRolls) > 0 {
+		if notice := command.FormatInitRolls(cmd.InitRollWho, cmd.InitRolls, out.Events); notice != "" {
+			if m.msg == "" {
+				m.info(notice)
+			} else {
+				m.msg = notice + " · " + m.msg
+			}
+		}
+	}
+	if cmd.AmountRoll != nil {
+		m.showAmountRoll(cmd.AmountRoll)
 	}
 	m.syncSelection()
 	return nil, nil
@@ -130,7 +200,7 @@ var keyHelp = [][2]string{
 	{"i / I", "edit initiative / quick pass over all combatants"},
 	{"N / R", "edit the side note / rename row"},
 	{"l", "write a log entry"},
-	{"A", "add or cancel a round countdown timer"},
+	{"A", "add or cancel a round countdown timer or after-turn cue"},
 	{"u / U", "undo / redo the last change (ctrl+r also redoes)"},
 	{"r", "roll dice, e.g. 2d6+2+1d4; enter alone rolls the last again"},
 	{":", "command bar (↑↓ history, tab completes)"},

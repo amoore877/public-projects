@@ -86,9 +86,11 @@ The log is never rewritten. Undoing something that was logged adds an `Undone: �
 
 ### Dice
 
-`r` opens a roll prompt. Type what the rulebook says and press enter: `4d6+4`, `2d6+2+1d4`, `1d8-1`. `d20` means `1d20`, and spaces and capitals don't matter (`2D6 + d4`). The status line shows the total and then each die, in the order you typed them: `2d6+2+1d4 = 14 · [5 3] +2 [4]`. On a narrow terminal the dice are cut off before the total is. Enter on an empty prompt rolls the last expression again, so a repeated attack is `r` then enter. `:roll 2d6+3` does the same from the command bar, and `:roll` alone repeats.
+`r` opens a roll prompt. Type what the rulebook says and press enter: `4d6+4`, `2d6+2+1d4`, `(2d6+3)/2`, `1d6+3 fire/2 + 1d6 poison*2`. `d20` means `1d20`, `/N` divides rounding down, `*N` multiplies, brackets group, and words name parts (`fire`, `poison`). The status line shows the total, any named part totals, and each die in order: `2d6+2+1d4 = 14 · [5 3] +2 [4]`. On a narrow terminal the dice are cut off before the total is. Enter on an empty prompt rolls the last expression again, so a repeated attack is `r` then enter. `:roll 2d6+3` does the same from the command bar, and `:roll` alone repeats.
 
-A roll changes nothing: it isn't saved, logged, or undone. Limits are 100 dice in a term, 1000 sides, and 20 terms. Keep/drop (`4d6kh3`), advantage and `d%` aren't supported.
+Amount prompts (`d`, `h`, `t`, `D`) and commands (`:dmg`, `:heal`, `:temp`, `:nl`) accept the same dice grammar (with groups and parts clamped at 0) and keep their own `↑` history apart from `r`. Multi-target commands roll once and accept per-target modifiers: `:dmg g1, g2/2, g3[fire*0], mira[/2 poison*2] 1d6+3 fire + 1d6 poison`.
+
+A standalone roll (`r`/`:roll`) changes nothing: it isn't saved, logged, or undone. Limits are 100 dice in a term, 1000 sides, 20 terms, 4 bracket levels, `*N`/`/N` up to 100, and 8 named parts. Keep/drop (`4d6kh3`), advantage and `d%` aren't supported.
 
 ### Rulesets
 
@@ -139,6 +141,8 @@ or the folder given with `--rulesets DIR`. The default folder doesn't have to ex
 | `nonlethal` | `false` | Track nonlethal damage, with the staggered and unconscious states. |
 | `fixedAnchor` | `false` | Sourced effects stay on the count they began on, as in 3.5e. |
 | `conditions` | none | The condition picker's list. Custom names can always be typed. |
+| `breaksConcentration` | none | Conditions or health-state names that ask to end concentration effects (`conc`) when applied. |
+| `reminders` | none | List of `{"condition", "text"}` damage reminders shown on the status line when a combatant carrying that condition takes damage. Templates support `{name}`, `{dmg}`, `{half}`, `+`, `-`, `max(a,b)`, and `min(a,b)`. Built-in `5e` and `3.5e` include their concentration reminders. |
 
 The built-in rulesets are written the same way: see [`internal/combat/rulesets`](internal/combat/rulesets) for both. A file with a mistake (an unknown field, overlapping states, a duplicate name) stops `dmct` at start-up with the file and the reason.
 
@@ -150,7 +154,7 @@ Initiative is typed in by hand, as a decimal. Ties are settled by decimals: thre
 
 To **Delay** (or Ready), change the initiative of the creature whose turn it is to the count it will act on. If that moves it past the next creature, the turn passes on ("Mira steps aside · turn passes to Orc"), the creatures in between act, and its turn comes again at the new count in the same round. Its durations don't count down a second time that round, and nothing else does either, however rows get moved. `p` straight after the pass undoes the Delay, putting the initiative back. Moving the creature whose turn it is *earlier* keeps its turn, and `n` then goes on to whoever was next before the move.
 
-A group shares the initiative you give it, with decimals filled in to keep its members in order: `Goblin x4` at `12` becomes `12.4` … `12.1`. You can also give each member its own initiative, comma-separated: `14, 9, 11, 12`.
+A group shares the initiative you give it, with decimals filled in to keep its members in order: `Goblin x4` at `12` becomes `12.4` … `12.1`. You can also give each member its own initiative, comma-separated (`14, 9, 11, 12`), or roll dice anywhere an initiative is typed (`d20+2`, or `d20+2 each` for a group to roll per member).
 
 ### HP
 
@@ -189,26 +193,31 @@ In `3.5e` an effect stays on the initiative count it began on, as the 3.5 rules 
 
 | Command | Example | Does |
 |---|---|---|
-| `:add NAME [xN] INIT HP [pc\|npc] [-- NOTE]` | `:add Goblin x4 12 7` · `:add Thorin 18 31/44+5 pc -- cursed` | Add a combatant or a numbered group |
+| `:add NAME [xN] INIT [each] HP [pc\|npc] [-- NOTE]` | `:add Goblin x4 d20+2 each 7` · `:add Thorin 18 31/44+5 pc -- cursed` | Add a combatant or numbered group (`INIT` accepts dice; `each` rolls per member) |
 | `:rm TARGET` | `:rm goblin 2` | Remove a combatant |
-| `:dmg TARGETS N` | `:dmg g1,g3 9` | Damage |
-| `:heal TARGETS N` | `:heal thorin 8` | Heal |
+| `:dmg TARGETS AMOUNT` | `:dmg g1,g2/2 2d6+3` | Damage (`AMOUNT` takes dice, `/N`, `*N`, named parts, per-target `[…]` mods) |
+| `:heal TARGETS AMOUNT` | `:heal thorin 2d4+2` | Heal, up to max HP (`AMOUNT` takes dice and modifiers) |
 | `:hp TARGET N` | `:hp g2 3` | Set HP directly |
-| `:temp TARGETS [+]N` | `:temp mira +5` | Set temp HP, or add to it with `+N` |
-| `:nl TARGETS [=]N` | `:nl orc 6` | Nonlethal damage, or set the total with `=N` (`3.5e`) |
+| `:temp TARGETS [+]AMOUNT` | `:temp mira +1d6+2` | Set temp HP, or add to it with `+` (`AMOUNT` takes dice and modifiers) |
+| `:nl TARGETS [=]AMOUNT` | `:nl orc 1d8+2` | Nonlethal damage, or set the total with `=N` (`3.5e`) |
 | `:maxhp TARGET N` | `:maxhp orc 24` | Set max HP |
 | `:cond TARGETS NAME [ROUNDS[e]] [by SOURCE] [-- NOTE]` | `:cond g3 dazed 1e by mira` | Add a condition (`e` = end of turn; with a source counts on the source's turn) |
 | `:uncond TARGET NAME` | `:uncond g3 prone` | Remove a condition |
+| `:ready TARGET [when TRIGGER] [-- NOTE] \| used TARGET` | `:ready thorin when g2 -- axe` | Ready an action (cues on trigger's turn) or mark it used |
 | `:fx NAME [ROUNDS[e]] [conc\|src] [from SOURCE] [at INIT] [on TARGETS]` | `:fx Spirit Guardians 10 conc from mira on g1,g3` | Start an effect (`e` = end of turn; `conc` = concentration, `src` = ends with its source) |
 | `:fxadd FX TARGETS` / `:fxrm FX TARGETS` | `:fxrm spirit g1` | Change an effect's targets |
 | `:end FX [-- REASON]` | `:end spirit -- concentration broken` | End an effect early |
-| `:init TARGET VALUE` | `:init g2 12.35` | Set initiative |
+| `:init TARGET VALUE\|DICE` | `:init g2 d20+2` | Set or roll initiative |
 | `:initall` | | Quick initiative pass over every combatant |
 | `:note TARGET TEXT` | `:note g1 fleeing` | Set the side note (blank clears it) |
 | `:rename TARGET NEWNAME` | `:rename g2 Goblin Boss` | Rename a combatant or effect |
 | `:res TARGET NAME VAL [reset]` | `:res boss LA 3/3 reset` · `:res thorin Arrows -1` | Set, adjust (`+N`/`-N`), or remove (`rm`) a counter/resource |
 | `:timer N\|rN TEXT \| rm NAME` | `:timer 3 Bridge collapses` · `:timer r5 Reinforcements` | Add a round countdown (in N rounds or at round N) or cancel one |
+| `:cue after each\|pcs\|npcs\|WHO TEXT \| rm NAME` | `:cue after pcs Legendary action (Dragon)` | Add or cancel an after-turn cue |
+| `:morale on\|off` | `:morale off` | Turn the half-group morale cue on or off for this fight |
+| `:pick [WHO] [N]` | `:pick pcs 2` | Pick N random combatants (`all`, `pcs`, `npcs`, or target list); changes nothing |
 | `:log TEXT` | `:log Thorin shoves the goblin off the bridge` | Write a log entry |
+| `:mark TEXT` `:back [TEXT]` `:marks` | `:mark Ambush sprung` · `:back` | Bookmark undo history, undo back to a bookmark, or list bookmarks |
 | `:ruleset NAME` | `:ruleset 3.5e` | Choose the ruleset (before combat starts) |
 | `:next` `:prev` `:start` `:endcombat [clear]` | `:endcombat clear` | Turn controls (`:endcombat` carries PCs over unless `clear` is given) |
 | `:undo` `:redo` | | Take back the last change / make it again |
@@ -240,7 +249,7 @@ Keys act on the selected row (highlighted), which can differ from the row whose 
 | `i` / `I` | Edit initiative / quick pass over all combatants |
 | `N` / `R` | Edit the side note / rename the selected row |
 | `l` | Write a log entry |
-| `A` | Add or cancel a round countdown timer (`3 TEXT`, `r5 TEXT`, `rm NAME`) |
+| `A` | Add or cancel a round countdown timer or after-turn cue (`3 TEXT`, `r5 TEXT`, `after pcs TEXT`, `rm NAME`) |
 | `u` / `U` | Undo / redo the last change (`ctrl+r` also redoes). See [Undo](#undo) |
 | `r` | Roll dice; enter alone rolls the last again. See [Dice](#dice) |
 | `:` | Command bar |

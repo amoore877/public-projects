@@ -160,6 +160,7 @@ func (e *Encounter) insert(spec CombatantSpec, name string, init Initiative) *Co
 		AddedSeq:   e.newSeq(),
 	}
 	e.Combatants = append(e.Combatants, c)
+	e.trackGroupAdd(name)
 	return c
 }
 
@@ -228,12 +229,28 @@ func (e *Encounter) Remove(id RowID, sourced SourcedEffects) ([]Event, error) {
 		fx.Targets = removeID(fx.Targets, id)
 	}
 	// Conditions it caused stay, and count down on their bearer's turn again.
+	// Readied actions triggered by it stay, without their trigger.
 	for _, x := range e.Combatants {
 		for _, cond := range x.Conditions {
 			if cond.SourceID == id {
 				cond.SourceID = 0
 			}
+			if cond.TriggerID == id {
+				cond.TriggerID = 0
+			}
 		}
+	}
+	// After-turn cues tied to this creature go with it (CU3, D82).
+	if len(e.Cues) > 0 {
+		kept := e.Cues[:0]
+		for _, cue := range e.Cues {
+			if tid, ok := CueTargetID(cue.After); ok && tid == id {
+				evs = append(evs, CueRemoved{EventMeta: e.meta(), ID: cue.ID, Name: cue.Name})
+				continue
+			}
+			kept = append(kept, cue)
+		}
+		e.Cues = kept
 	}
 	if e.Current == id {
 		removingCurrent = true
@@ -396,6 +413,7 @@ func (e *Encounter) Rename(id RowID, name string) ([]Event, error) {
 	}
 	if r.Combatant != nil {
 		r.Combatant.Name = name
+		e.trackGroupRename(from, name)
 	} else {
 		r.Effect.Name = name
 	}

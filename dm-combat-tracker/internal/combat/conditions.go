@@ -107,3 +107,106 @@ func (c *Combatant) FindCondition(name string) (*Condition, bool) {
 	}
 	return nil, false
 }
+
+// Ready puts a "Readied" condition on id lasting 1 round (until the start of
+// id's next turn), optionally tied to trigger whose turn start fires a cue
+// (RA1–RA2, D86). Any existing Readied condition on id is replaced.
+func (e *Encounter) Ready(id, trigger RowID, note string) (RowID, []Event, error) {
+	if err := e.checkEditable(); err != nil {
+		return 0, nil, err
+	}
+	c, err := e.mustCombatant(id)
+	if err != nil {
+		return 0, nil, err
+	}
+	var triggerName string
+	if trigger != 0 {
+		if trigger == id {
+			return 0, nil, fmt.Errorf("%w: trigger must be another combatant", ErrInvalid)
+		}
+		trig, err := e.mustCombatant(trigger)
+		if err != nil {
+			return 0, nil, fmt.Errorf("trigger: %w", err)
+		}
+		triggerName = trig.Name
+	}
+	// Replace any existing Readied condition so a combatant holds at most one.
+	kept := c.Conditions[:0]
+	for _, cond := range c.Conditions {
+		if !strings.EqualFold(cond.Name, "Readied") {
+			kept = append(kept, cond)
+		}
+	}
+	c.Conditions = kept
+
+	one := 1
+	note = cleanText(note)
+	cond := &Condition{
+		ID:        e.newID(),
+		Name:      "Readied",
+		Remaining: &one,
+		Note:      note,
+		TriggerID: trigger,
+	}
+	c.Conditions = append(c.Conditions, cond)
+	return cond.ID, []Event{ConditionApplied{
+		EventMeta: e.meta(), TargetID: c.ID, Target: c.Name,
+		Condition: "Readied", Remaining: copyIntPtr(&one), Note: note, Trigger: triggerName,
+	}}, nil
+}
+
+// UseReadied removes id's Readied condition and emits ReadiedUsed (RA3, D86).
+func (e *Encounter) UseReadied(id RowID) ([]Event, error) {
+	if err := e.checkEditable(); err != nil {
+		return nil, err
+	}
+	c, err := e.mustCombatant(id)
+	if err != nil {
+		return nil, err
+	}
+	for i, cond := range c.Conditions {
+		if strings.EqualFold(cond.Name, "Readied") {
+			c.Conditions = append(c.Conditions[:i], c.Conditions[i+1:]...)
+			var trigName string
+			if cond.TriggerID != 0 {
+				if trig, ok := e.Combatant(cond.TriggerID); ok {
+					trigName = trig.Name
+				}
+			}
+			return []Event{ReadiedUsed{
+				EventMeta: e.meta(), TargetID: c.ID, Target: c.Name,
+				TriggerID: cond.TriggerID, Trigger: trigName, Note: cond.Note,
+			}}, nil
+		}
+	}
+	return nil, fmt.Errorf("%w: %s has no readied action", ErrNotFound, c.Name)
+}
+
+// JustBefore picks a clean initiative value strictly above trigger's and
+// below every row currently ahead of trigger (ignoring mover), for moving a
+// readier just before its trigger in 3.5e (RA3, D86).
+func (e *Encounter) JustBefore(trigger, mover RowID) (Initiative, bool) {
+	trig, ok := e.Combatant(trigger)
+	if !ok {
+		return 0, false
+	}
+	lo := trig.Initiative
+	var hi Initiative
+	hasHi := false
+	for _, r := range e.Order() {
+		if r.ID() == mover || r.ID() == trigger {
+			continue
+		}
+		v := r.Initiative()
+		if v > lo && (!hasHi || v < hi) {
+			hi, hasHi = v, true
+		}
+	}
+	for _, step := range []Initiative{100, 10, 1} {
+		cand := lo + step
+		if !hasHi || cand < hi {
+			return cand, true
+		}
+	}
+	return lo, true
+}

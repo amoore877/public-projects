@@ -520,6 +520,7 @@ func TestQuitAndResume(t *testing.T) {
 		"[R1 · Thorin] Effect started: Bless (Thorin, 10 rounds) on Thorin",
 		"## Round 2",
 		"[R2 · Thorin] Goblin 1 removed from combat",
+		"[R2 · Thorin] ⚑ Goblins: 1 of 2 down",
 		"[R1 · Goblin 2] Turn rewound to Goblin 2",
 	)
 }
@@ -727,7 +728,7 @@ func TestHelpAndTerminalSizes(t *testing.T) {
 	a.do(":cond band restrained 2"+enter, "Restrained (2)")
 
 	a.do("?", " Help", "n / space", "r          roll dice", "lines 1–22 of")
-	a.do("jjjjjjj", "q          quit", ":add NAME [xN] INIT HP [pc|npc] [-- NOTE]")
+	a.do("jjjjjjj", "q          quit", ":add NAME [xN] INIT [each] HP [pc|npc] [-- NOTE]")
 	a.do("G", ":next  :prev  :start  :endcombat", ":undo  :redo", ":roll [DICE]")
 	a.do("x", "Setup ─ press S to start combat") // any other key closes help without acting
 	a.see("Bandit Captain")
@@ -1403,4 +1404,82 @@ func TestConcentrationBreaks(t *testing.T) {
 			t.Errorf("log is missing %q:\n%s", want, lines)
 		}
 	}
+}
+
+// Table-side features (milestones 24–30): rolled initiative, after-turn cues,
+// damage reminders, random pick, readied actions, morale cue, and bookmarks.
+func TestTableSideFeatures(t *testing.T) {
+	dir := t.TempDir()
+	a := launch(t, dir, "--log", "recap.md")
+	a.do(":add Thorin 30 44 pc"+enter, "44/44")
+	a.do(":add Mira 25 27 pc"+enter, "27/27")
+	a.do(":add Goblin x2 d20+2 each 7"+enter, "Goblin 1", "Goblin 2", "1d20+2:")
+	a.do(":cond mira concentrating"+enter, "Concentrating")
+	a.do(":cue after pcs Legendary action (Dragon)"+enter, "⟳ Legendary action (Dragon)")
+	a.do(":start"+enter, "Round 1 ─ Turn: Thorin")
+
+	// Bookmark before a burst of changes.
+	a.do(":mark Ambush sprung"+enter, "🔖 Marked: Ambush sprung")
+
+	// Damage reminder fires for Concentrating Mira (24 damage -> DC 12).
+	a.do(":dmg mira 24"+enter, "Mira: concentration save DC 12")
+
+	// Random pick changes nothing.
+	a.do(":pick pcs 2"+enter, "🎲 Picked ", "(of 2)")
+
+	// Ready an action triggered by Mira, then advance from Thorin (PC) -> fires after-PCs cue + readied cue.
+	a.do(":ready thorin when mira -- axe"+enter, "Readied → Mira")
+	a.do("n", "Round 1 ─ Turn: Mira", "⟳ Legendary action (Dragon)", "⚑ Thorin readied: axe")
+	a.do(":ready used thorin"+enter, "n next")
+	a.gone("Readied")
+
+	// Morale cue fires when 1 of 2 goblins drops.
+	a.do(":dmg goblin 1 7"+enter, "⚑ Goblins: 1 of 2 down")
+
+	// :marks lists the bookmark; :back undoes everything back to Ambush sprung.
+	a.do(":marks"+enter, "🔖 Ambush sprung")
+	a.do(":back"+enter, "↶ Back to 🔖 Ambush sprung", "Round 1 ─ Turn: Thorin")
+	a.rowShows("Mira", "27/27")
+	a.rowShows("Goblin 1", "7/7")
+	a.quit()
+
+	log := read(t, filepath.Join(dir, "recap.md"))
+	for _, want := range []string{
+		"### 🔖 Ambush sprung",
+		"Readied action used: Thorin",
+		"⚑ Goblins: 1 of 2 down",
+		"↶ Back to 🔖 Ambush sprung",
+	} {
+		if !strings.Contains(log, want) {
+			t.Errorf("log is missing %q:\n%s", want, log)
+		}
+	}
+}
+
+// Dice in damage and healing (milestones 15a–15c, DD1–DD6): hit by hotkey,
+// undo/redo keeping the roll, ↑ history separate from r, and a two-type AoE
+// command with save, immunity, and vulnerability.
+func TestDiceInDamageAndHealing(t *testing.T) {
+	dir := t.TempDir()
+	a := launch(t, dir)
+	a.do(":add Thorin 18 44 pc"+enter, "44/44")
+	a.do(":add Mira 15 40 pc"+enter, "40/40")
+	a.do(":add Goblin x3 12 30"+enter, "Goblin 1", "Goblin 2", "Goblin 3")
+	a.do(":start"+enter, "Round 1 ─ Turn: Thorin")
+
+	// Attack roll with r, then damage with d (kept apart from r's repeat).
+	a.do("r1d20+5"+enter, "1d20+5 = ")
+	a.do("d2d6+3"+enter, "Thorin took ", "2d6+3 = ")
+	a.do("u", "Undid: Thorin took ", "44/44")
+	a.do("U", "Redid: Thorin took ")
+
+	// ↑ in d brings back 2d6+3; esc closes; r enter still repeats 1d20+5.
+	a.do("d"+up, "Damage Thorin: 2d6+3")
+	a.do(esc, "n next")
+	a.do("r"+enter, "1d20+5 = ")
+
+	// Two-type AoE with save (/2), immunity ([fire*0]), and save+vulnerability ([/2 poison*2]).
+	a.do(":dmg g1,g2/2,g3[fire*0],mira[/2 poison*2] 1d6+3 fire + 1d6 poison"+enter,
+		"1d6+3 fire + 1d6 poison = ", "Goblin 1 ", "Goblin 2 ", "Goblin 3 ", "Mira ")
+	a.quit()
 }

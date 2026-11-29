@@ -131,6 +131,14 @@ func (e *Encounter) Next() ([]Event, error) {
 		evs = append(evs, e.advance(newOrder, startIdx, &rec)...)
 	}
 	if rec.PrevCurrent != 0 {
+		// Tag TurnStarted with the row Next just left, for after-turn cues (D82).
+		for i := len(evs) - 1; i >= 0; i-- {
+			if ts, ok := evs[i].(TurnStarted); ok {
+				ts.Prev = rec.PrevCurrent
+				evs[i] = ts
+				break
+			}
+		}
 		e.pushHistory(rec)
 	}
 	return evs, nil
@@ -352,6 +360,11 @@ func (e *Encounter) Previous() ([]Event, error) {
 		if cond.SourceID != 0 {
 			if _, ok := e.Combatant(cond.SourceID); !ok {
 				cond.SourceID = 0
+			}
+		}
+		if cond.TriggerID != 0 {
+			if _, ok := e.Combatant(cond.TriggerID); !ok {
+				cond.TriggerID = 0
 			}
 		}
 		at := min(x.Index, len(c.Conditions))

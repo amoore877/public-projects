@@ -47,9 +47,11 @@ func TestParseTerms(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []Term{{Sign: 1, Count: 2, Sides: 6}, {Sign: 1, Value: 2}, {Sign: -1, Count: 1, Sides: 4}}
-	if !reflect.DeepEqual(e.Terms, want) {
-		t.Errorf("terms %+v, want %+v", e.Terms, want)
+	if len(e.Parts) != 1 || len(e.Parts[0].Sum.Terms) != 3 {
+		t.Fatalf("parts = %+v", e.Parts)
+	}
+	if got := e.String(); got != "2d6+2-1d4" {
+		t.Errorf("String = %q, want 2d6+2-1d4", got)
 	}
 }
 
@@ -68,7 +70,6 @@ func TestParseRefuses(t *testing.T) {
 		"2 d6":                         "put + or - between",
 		"2d 6":                         "put + or - between",
 		"x":                            "a roll can't start with 'x'",
-		"2d6*2":                        `'*' can't follow "2d6"`,
 		"4d6kh3":                       `'k' can't follow "4d6"`,
 		"d%":                           "the number of sides is missing",
 		"0d6":                          `"0d" rolls no dice`,
@@ -80,6 +81,21 @@ func TestParseRefuses(t *testing.T) {
 		"99999999999999999999d6":       "100 dice in a term at most",
 		"2d6+é":                        `'é' can't follow "2d6+"`,
 		strings.Repeat("1+", 20) + "1": "20 terms at most",
+		// 15a refusals:
+		"2d6/0":               "can't divide by 0",
+		"2d6*101":             "100 modifier at most",
+		"2d6*":                `missing number after "*"`,
+		"2d6/":                `missing number after "/"`,
+		"()":                  "empty brackets",
+		"(2d6+3":              "missing ')'",
+		"2d6+3)":              "unexpected ')'",
+		"(((((1d6)))))":       "brackets nested 4 deep at most",
+		"1d6 fire + 1d4 fire": `part "fire" is named twice`,
+		"1d6 fire + 1d4 FIRE": `part "FIRE" is named twice`,
+		"(1d6 fire)":          "part names can't be inside brackets",
+		"1d6 fire2":           `'2' can't follow "fire"`,
+		"1d6 d4":              "put + or - between",
+		"1 a + 1 b + 1 c + 1 d + 1 e + 1 f + 1 g + 1 h + 1 i": "8 named parts at most",
 	} {
 		_, err := Parse(in)
 		if err == nil {
@@ -106,21 +122,20 @@ func TestRoll(t *testing.T) {
 	if !reflect.DeepEqual(r, again) {
 		t.Errorf("not repeatable: %+v vs %+v", r, again)
 	}
-	if len(r.Terms) != 4 || len(r.Terms[0].Faces) != 2 || r.Terms[1].Faces != nil || len(r.Terms[2].Faces) != 1 {
-		t.Fatalf("terms %+v", r.Terms)
+	if len(r.Faces) != 3 || len(r.Faces[0]) != 2 || len(r.Faces[1]) != 1 || len(r.Faces[2]) != 1 {
+		t.Fatalf("faces %+v", r.Faces)
 	}
-	total := 0
-	for _, rt := range r.Terms {
-		for _, f := range rt.Faces {
-			if f < 1 || f > rt.Term.Sides {
-				t.Errorf("face %d out of 1–%d", f, rt.Term.Sides)
+	sides := []int{6, 4, 3}
+	for i, fs := range r.Faces {
+		for _, f := range fs {
+			if f < 1 || f > sides[i] {
+				t.Errorf("face %d out of 1–%d", f, sides[i])
 			}
 		}
-		total += rt.Sum()
 	}
-	want := r.Terms[0].Faces[0] + r.Terms[0].Faces[1] + 2 + r.Terms[2].Faces[0] - r.Terms[3].Faces[0]
-	if r.Total != total || r.Total != want {
-		t.Errorf("total %d, sum of terms %d, want %d", r.Total, total, want)
+	want := r.Faces[0][0] + r.Faces[0][1] + 2 + r.Faces[1][0] - r.Faces[2][0]
+	if r.Total != want {
+		t.Errorf("total %d, want %d", r.Total, want)
 	}
 	if got := r.String(); !strings.HasPrefix(got, "2d6+2+1d4-1d3 = ") {
 		t.Errorf("String %q", got)
@@ -132,7 +147,7 @@ func TestRollCoversTheDie(t *testing.T) {
 	e, _ := Parse("100d6")
 	seen := map[int]bool{}
 	r := e.Roll(seeded())
-	for _, f := range r.Terms[0].Faces {
+	for _, f := range r.Faces[0] {
 		seen[f] = true
 	}
 	if len(seen) != 6 || !seen[1] || !seen[6] {
@@ -153,17 +168,8 @@ func TestBreakdown(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		r := Result{Expr: e}
-		k := 0
-		for _, term := range e.Terms {
-			rt := Rolled{Term: term}
-			if term.Dice() {
-				rt.Faces = faces[k]
-				k++
-			}
-			r.Terms = append(r.Terms, rt)
-			r.Total += rt.Sum()
-		}
+		r := Result{Expr: e, Faces: faces}
+		r.Total = r.evalTotal()
 		return r
 	}
 	for _, c := range []struct {
@@ -177,6 +183,8 @@ func TestBreakdown(t *testing.T) {
 		{roll("-1d4+10", []int{2}), "-[2] +10"},
 		{roll("-3+d20", []int{20}), "-3 [20]"},
 		{roll("7"), "7"},
+		{roll("2d6+1d4/2", []int{5, 3}, []int{3}), "[5 3] +[3]/2"},
+		{roll("(1d6+3) fire/2 + 1d6 poison*2", []int{4}, []int{5}), "([4] +3) fire/2 +[5] poison*2"},
 	} {
 		if got := c.r.Breakdown(); got != c.want {
 			t.Errorf("%s: %q, want %q", c.r.Expr, got, c.want)
@@ -185,7 +193,7 @@ func TestBreakdown(t *testing.T) {
 	// A real roll's breakdown matches its faces, in roll order.
 	e, _ := Parse("3d20")
 	r := e.Roll(seeded())
-	f := r.Terms[0].Faces
+	f := r.Faces[0]
 	if want := fmt.Sprintf("[%d %d %d]", f[0], f[1], f[2]); r.Breakdown() != want {
 		t.Errorf("%q, want %q", r.Breakdown(), want)
 	}
@@ -210,7 +218,10 @@ func TestRollBoundsAndSpread(t *testing.T) {
 		{"clock", rand.New(rand.NewPCG(uint64(time.Now().UnixNano()), 1)), false},
 	} {
 		for _, sides := range []int{2, 3, 4, 6, 8, 10, 12, 20, 100, MaxSides} {
-			e := Expr{Terms: []Term{{Sign: 1, Count: MaxDice, Sides: sides}, {Sign: -1, Value: 1}}}
+			e, err := Parse(fmt.Sprintf("%dd%d-1", MaxDice, sides))
+			if err != nil {
+				t.Fatal(err)
+			}
 			counts := make([]int, sides+1)
 			rolls := perFace * sides / MaxDice
 			for range rolls {
@@ -218,7 +229,7 @@ func TestRollBoundsAndSpread(t *testing.T) {
 				if lo, hi := MaxDice-1, MaxDice*sides-1; res.Total < lo || res.Total > hi {
 					t.Fatalf("%s %s: total %d outside %d–%d", src.name, e, res.Total, lo, hi)
 				}
-				for _, f := range res.Terms[0].Faces {
+				for _, f := range res.Faces[0] {
 					if f < 1 || f > sides {
 						t.Fatalf("%s d%d: face %d out of range", src.name, sides, f)
 					}
@@ -260,5 +271,125 @@ func TestChiSquareLimit(t *testing.T) {
 		if got := chiSquareLimit(df); got < exact || got > exact*1.2 {
 			t.Errorf("df %d: %.2f, want %.2f–%.2f", df, got, exact, exact*1.2)
 		}
+	}
+}
+
+func TestGrammarPrecedenceRoundingAndClamping(t *testing.T) {
+	eval := func(src string, faces ...[]int) Result {
+		t.Helper()
+		e, err := Parse(src)
+		if err != nil {
+			t.Fatalf("Parse(%q): %v", src, err)
+		}
+		r := Result{Expr: e, Faces: faces}
+		r.Total = r.evalTotal()
+		return r
+	}
+
+	// DD1 precedence: 2d6+1d4/2 vs (2d6+3)/2 vs 2d6+3/2 vs 1d6/2+1d6/2.
+	if got := eval("2d6+1d4/2", []int{5, 3}, []int{3}).Total; got != 9 {
+		t.Errorf("2d6+1d4/2 = %d, want 9 (8 + 1)", got)
+	}
+	if got := eval("(2d6+3)/2", []int{5, 3}).Total; got != 5 {
+		t.Errorf("(2d6+3)/2 = %d, want 5 (11/2)", got)
+	}
+	if got := eval("2d6+3/2", []int{5, 3}).Total; got != 9 {
+		t.Errorf("2d6+3/2 = %d, want 9 (8 + 1)", got)
+	}
+	if got := eval("1d6/2+1d6/2", []int{3}, []int{3}).Total; got != 2 {
+		t.Errorf("1d6/2+1d6/2 = %d, want 2 (1 + 1)", got)
+	}
+	if got := eval("24/2").Total; got != 12 {
+		t.Errorf("24/2 = %d, want 12", got)
+	}
+	// D52: roller does NOT clamp, Amount clamps groups and parts at 0.
+	r := eval("1d4-3", []int{1})
+	if r.Total != -2 {
+		t.Errorf("roller 1d4-3 = %d, want -2", r.Total)
+	}
+	if amt, _, err := r.Amount(nil); err != nil || amt != 0 {
+		t.Errorf("Amount 1d4-3 = (%d, %v), want (0, nil)", amt, err)
+	}
+	// (1d6-10) fire + 1d6 poison: fire clamps at 0 so it doesn't eat poison!
+	r = eval("(1d6-10) fire + 1d6 poison", []int{4}, []int{5})
+	amt, parts, err := r.Amount(nil)
+	if err != nil || amt != 5 || !reflect.DeepEqual(parts, []int{0, 5}) {
+		t.Errorf("(1d6-10) fire + 1d6 poison Amount = (%d, %v, %v), want (5, [0 5], nil)", amt, parts, err)
+	}
+	// 'd' starting a word that isn't a die ("dark") is a valid part name (DD2).
+	r = eval("1d6 dark + 1d4 radiant", []int{4}, []int{3})
+	if !r.Expr.HasNames() || r.PartsSummary(r.PartTotals()) != "dark 4, radiant 3" {
+		t.Errorf("dark/radiant = %q", r.PartsSummary(r.PartTotals()))
+	}
+
+	// DD2 part modifiers + DD4 per-target modifiers (left to right, per-part rounding).
+	r = eval("1d6+3 fire + 1d6 poison", []int{4}, []int{5}) // fire 7, poison 5
+	// Unnamed /2 rounds each part separately: 7/2=3, 5/2=2 -> 5 (D53).
+	mods, err := ParseTargetMods("/2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	amt, parts, err = r.Amount(mods)
+	if err != nil || amt != 5 || !reflect.DeepEqual(parts, []int{3, 2}) {
+		t.Errorf("/2 = (%d, %v, %v), want (5, [3 2], nil)", amt, parts, err)
+	}
+	// [/2 poison*2]: fire 7/2=3, poison (5/2)*2 = 4 -> 7.
+	mods, err = ParseTargetMods("/2 poison*2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	amt, parts, err = r.Amount(mods)
+	if err != nil || amt != 7 || !reflect.DeepEqual(parts, []int{3, 4}) {
+		t.Errorf("[/2 poison*2] = (%d, %v, %v), want (7, [3 4], nil)", amt, parts, err)
+	}
+	// [fire*0]: fire 0, poison 5 -> 5.
+	name, mods, err := SplitTargetMod("g3[fire*0]")
+	if err != nil || name != "g3" {
+		t.Fatalf("SplitTargetMod = (%q, %v, %v)", name, mods, err)
+	}
+	amt, parts, err = r.Amount(mods)
+	if err != nil || amt != 5 || !reflect.DeepEqual(parts, []int{0, 5}) {
+		t.Errorf("[fire*0] = (%d, %v, %v), want (5, [0 5], nil)", amt, parts, err)
+	}
+	// Unknown part name is refused.
+	badMods, _ := ParseTargetMods("cold*0")
+	if _, _, err := r.Amount(badMods); err == nil || !strings.Contains(err.Error(), `unknown part "cold"`) {
+		t.Errorf("unknown part err = %v", err)
+	}
+	// Shorthand SplitTargetMod.
+	if n, ms, err := SplitTargetMod("goblin 2/2"); err != nil || n != "goblin 2" || len(ms) != 1 || ms[0].Op != '/' || ms[0].N != 2 || ms[0].String() != "/2" {
+		t.Errorf("SplitTargetMod(goblin 2/2) = (%q, %v, %v)", n, ms, err)
+	}
+	if got := (TargetMod{Part: "fire", Op: '*', N: 0}).String(); got != "fire*0" {
+		t.Errorf("TargetMod.String = %q", got)
+	}
+	// Formatting, HasDice, IsPlainNumber, negative floor division, and target-mod errors.
+	e1, err := Parse("(2d6+3)/2 fire*2 - 1d4 cold")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if e1.String() != "(2d6+3)/2 fire*2 - 1d4 cold" || !e1.HasDice() || e1.IsPlainNumber() {
+		t.Errorf("e1 = %q HasDice=%v IsPlain=%v", e1.String(), e1.HasDice(), e1.IsPlainNumber())
+	}
+	if r1 := e1.Roll(seeded()); r1.Breakdown() == "" || len(r1.PartTotals()) != 2 {
+		t.Errorf("r1 = %+v", r1)
+	}
+	ePlain, _ := Parse("7")
+	if !ePlain.IsPlainNumber() || ePlain.HasDice() || ePlain.HasNames() {
+		t.Errorf("plain 7: plain=%v dice=%v names=%v", ePlain.IsPlainNumber(), ePlain.HasDice(), ePlain.HasNames())
+	}
+	if eNeg, err := Parse("(-5)/2"); err != nil || eNeg.Roll(seeded()).Total != -3 {
+		t.Errorf("(-5)/2 = %v, err=%v", eNeg, err)
+	}
+	for _, bad := range []string{"g3[", "g3]", "g3[]", "g3[fire]", "g3[fire/]", "g3[fire*101]", "g3[?]", "g3[fire/0]"} {
+		if _, _, err := SplitTargetMod(bad); err == nil {
+			t.Errorf("SplitTargetMod(%q) should fail", bad)
+		}
+	}
+	if _, err := ParseTargetMods(""); err == nil {
+		t.Error("ParseTargetMods empty should fail")
+	}
+	if _, err := ParseTargetMods("fire/0"); err == nil {
+		t.Error("expected error for /0 in target mod")
 	}
 }

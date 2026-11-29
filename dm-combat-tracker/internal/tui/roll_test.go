@@ -166,7 +166,7 @@ func TestRollDefaultSource(t *testing.T) {
 func TestRollBreakdown(t *testing.T) {
 	e, _ := dice.Parse("2d6+2-1d4")
 	r := e.Roll(seededRand())
-	a, b, c := r.Terms[0].Faces[0], r.Terms[0].Faces[1], r.Terms[2].Faces[0]
+	a, b, c := r.Faces[0][0], r.Faces[0][1], r.Faces[1][0]
 	full := fmt.Sprintf("2d6+2-1d4 = %d · [%d %d] +2 -[%d]", a+b+2-c, a, b, c)
 	if got := rollText(r); got != full {
 		t.Fatalf("rollText %q, want %q", got, full)

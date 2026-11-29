@@ -19,5 +19,8 @@
   "breaksConcentration": [
     "dying", "dead", "Dazed", "Helpless", "Paralyzed", "Petrified", "Stunned",
     "Unconscious"
+  ],
+  "reminders": [
+    {"condition": "Concentrating", "text": "{name}: Concentration check DC {10 + dmg}"}
   ]
 }

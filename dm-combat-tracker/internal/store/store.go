@@ -97,6 +97,12 @@ func check(enc *combat.Encounter) error {
 		}
 		seen(t.ID)
 	}
+	for _, cue := range enc.Cues {
+		if cue == nil {
+			return errors.New("empty cue entry")
+		}
+		seen(cue.ID)
+	}
 	for _, h := range enc.History {
 		for _, x := range h.ExpiredConditions {
 			seen(x.Condition.ID)

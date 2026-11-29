@@ -9,6 +9,7 @@ import (
 
 	"github.com/amoore877/public-projects/dm-combat-tracker/internal/combat"
 	"github.com/amoore877/public-projects/dm-combat-tracker/internal/command"
+	"github.com/amoore877/public-projects/dm-combat-tracker/internal/dice"
 )
 
 // This file holds the editing hotkeys (milestone 4). Each one opens an
@@ -32,6 +33,25 @@ func (m *Model) selectedCombatant() *combat.Combatant {
 
 // --- damage, heal, temp HP, nonlethal, max HP -----------------------------
 
+func (m *Model) rememberAmt(kind, line string) {
+	line = strings.TrimSpace(line)
+	if line == "" {
+		return
+	}
+	if m.amtHist == nil {
+		m.amtHist = map[string][]string{}
+	}
+	h := m.amtHist[kind]
+	if n := len(h); n > 0 && h[n-1] == line {
+		return
+	}
+	h = append(h, line)
+	if len(h) > 100 {
+		h = h[1:]
+	}
+	m.amtHist[kind] = h
+}
+
 func (m *Model) promptHP(kind string) overlay {
 	c := m.selectedCombatant()
 	if c == nil {
@@ -39,6 +59,14 @@ func (m *Model) promptHP(kind string) overlay {
 	}
 	id, name := c.ID, c.Name
 	p := &inputPrompt{help: "=N sets HP"}
+	if kind != "M" {
+		if m.amtHist == nil {
+			m.amtHist = map[string][]string{}
+		}
+		h := m.amtHist[kind]
+		p.history = &h
+		p.histIdx = len(h)
+	}
 	switch kind {
 	case "d":
 		p.label = "Damage " + name + ":"
@@ -66,38 +94,80 @@ func (m *Model) promptHP(kind string) overlay {
 		p.help = "a lower max brings HP down; a higher one doesn't heal"
 	}
 	p.submit = func(m *Model, text string) (overlay, error) {
-		text = strings.TrimSpace(text)
-		set := kind != "t" && kind != "M" && strings.HasPrefix(text, "=")
-		add := kind == "t" && strings.HasPrefix(text, "+")
-		floor := 0
-		switch {
-		case set && kind != "D":
-			floor = m.sess.Encounter().Rules().HPFloor
-		case kind == "M":
-			floor = 1
+		raw := strings.TrimSpace(text)
+		set := kind != "t" && kind != "M" && strings.HasPrefix(raw, "=")
+		// Setting HP (=N, =NL) and editing max HP (M) stay plain numbers (DD3).
+		if kind == "M" || set {
+			floor := 0
+			switch {
+			case set && kind != "D":
+				floor = m.sess.Encounter().Rules().HPFloor
+			case kind == "M":
+				floor = 1
+			}
+			numText := raw
+			if set {
+				numText = numText[1:]
+			}
+			n, err := parseAmount(numText, floor)
+			if err != nil {
+				return p, err
+			}
+			_, err = m.run(func(e *combat.Encounter) ([]combat.Event, error) {
+				switch {
+				case kind == "D" && set:
+					return e.SetNonlethal(id, n)
+				case kind == "M":
+					return e.SetMaxHP(id, n)
+				default:
+					return e.SetHP(id, n)
+				}
+			})
+			if err != nil {
+				return p, err
+			}
+			if kind != "M" {
+				m.rememberAmt(kind, raw)
+			}
+			return nil, nil
 		}
-		if set || add {
-			text = text[1:]
+
+		// Amount prompts (d, h, t, D) accept numbers, dice, modifiers, and named parts (DD3, D49).
+		if raw == "" {
+			return p, errors.New("Enter a number or dice expression")
 		}
-		n, err := parseAmount(text, floor)
+		parsed, err := command.ParseAmountExpr(raw, kind == "t")
 		if err != nil {
 			return p, err
 		}
+		n := parsed.Value
+		var amtRoll *command.AmountRoll
+		if !parsed.Plain {
+			res := parsed.Expr.Roll(m.rng)
+			amt, parts, err := res.Amount(nil)
+			if err != nil {
+				return p, err
+			}
+			n = min(amt, combat.MaxAmount)
+			verb := map[string]string{"d": "dmg", "h": "heal", "t": "temp", "D": "nl"}[kind]
+			amtRoll = &command.AmountRoll{
+				Verb:    verb,
+				Adding:  parsed.Adding,
+				Result:  res,
+				Total:   amt,
+				Base:    parts,
+				Targets: []command.TargetApplied{{Name: name, Amount: n, Parts: parts}},
+			}
+		}
 		_, err = m.run(func(e *combat.Encounter) ([]combat.Event, error) {
 			switch {
-			case kind == "D" && set:
-				return e.SetNonlethal(id, n)
 			case kind == "D":
 				return e.NonlethalDamage(id, n)
-			case kind == "M":
-				return e.SetMaxHP(id, n)
-			case set:
-				return e.SetHP(id, n)
 			case kind == "d":
 				return e.Damage(id, n)
 			case kind == "h":
 				return e.Heal(id, n)
-			case add:
+			case parsed.Adding:
 				return e.AddTempHP(id, n)
 			default:
 				return e.SetTempHP(id, n)
@@ -106,9 +176,33 @@ func (m *Model) promptHP(kind string) overlay {
 		if err != nil {
 			return p, err
 		}
+		m.rememberAmt(kind, raw)
+		if amtRoll != nil {
+			m.showAmountRoll(amtRoll)
+		}
 		return nil, nil
 	}
 	return p
+}
+
+// showAmountRoll displays a DD5 roll summary on the status line, keeping any
+// existing warning (damage reminder or morale cue) ahead of the dice faces so
+// narrow terminals cut faces first.
+func (m *Model) showAmountRoll(ar *command.AmountRoll) {
+	line := command.FormatAmountRoll(ar)
+	if line == "" {
+		return
+	}
+	if m.msg == "" {
+		m.info(line)
+		return
+	}
+	// Put alerts (reminders/morale) before the trailing faces breakdown.
+	if i := strings.LastIndex(line, " · "); i >= 0 {
+		m.msg = line[:i] + " · " + m.msg + line[i:]
+		return
+	}
+	m.msg = line + " · " + m.msg
 }
 
 // parseAmount reads a whole number of at least floor: 0 for an amount, or
@@ -282,18 +376,26 @@ func (m *Model) promptInitiative() overlay {
 		m.warn("Nothing selected")
 		return nil
 	}
-	id := r.ID()
+	id, name := r.ID(), r.Name()
 	p := &inputPrompt{
-		label: "Initiative for " + r.Name() + ":",
+		label: "Initiative for " + name + ":",
 		ed:    newLineEdit(r.Initiative().String()),
-		help:  "decimals break ties, e.g. 15.2",
+		help:  "decimals break ties (e.g. 15.2), or dice (e.g. d20+2)",
 	}
 	p.submit = func(m *Model, text string) (overlay, error) {
-		v, err := combat.ParseInitiative(text)
+		v, rolled, err := command.ParseInitiativeRand(text, m.rng)
 		if err != nil {
 			return p, err
 		}
 		m.setInitiative(id, v, combat.AskToMoveEffects)
+		if rolled != nil && m.chain == nil {
+			notice := command.FormatInitRolls(name, []dice.Result{*rolled}, nil)
+			if m.msg == "" {
+				m.info(notice)
+			} else {
+				m.msg = notice + " · " + m.msg
+			}
+		}
 		return nil, nil
 	}
 	return p
@@ -313,8 +415,14 @@ func (m *Model) promptInitPass() overlay {
 		return nil
 	}
 	changed := 0
+	var rolledParts []string
 	finish := func(m *Model) {
-		if changed > 0 && m.msg == "" {
+		if m.msg != "" {
+			return
+		}
+		if len(rolledParts) > 0 && len(rolledParts) == changed {
+			m.info("Rolled " + strings.Join(rolledParts, " · "))
+		} else if changed > 0 {
 			m.info("Updated " + plural(changed, "initiative", "initiatives"))
 		}
 	}
@@ -326,20 +434,20 @@ func (m *Model) promptInitPass() overlay {
 				idx++
 				continue
 			}
-			id := c.ID
+			id, name := c.ID, c.Name
 			cur := c.Initiative
 			m.selected = id
 			m.syncSelection()
 			p := &inputPrompt{
-				label:    fmt.Sprintf("Initiative (%d/%d) %s (now %s):", idx+1, len(ids), c.Name, cur),
-				help:     "enter alone keeps " + cur.String() + " · decimals break ties",
+				label:    fmt.Sprintf("Initiative (%d/%d) %s (now %s):", idx+1, len(ids), name, cur),
+				help:     "enter alone keeps " + cur.String() + " · decimals or dice (d20+2)",
 				onCancel: finish,
 			}
 			p.submit = func(m *Model, text string) (overlay, error) {
 				if strings.TrimSpace(text) == "" {
 					return step(idx + 1), nil
 				}
-				v, err := combat.ParseInitiative(text)
+				v, rolled, err := command.ParseInitiativeRand(text, m.rng)
 				if err != nil {
 					return p, err
 				}
@@ -352,7 +460,12 @@ func (m *Model) promptInitPass() overlay {
 					}
 					if len(out.Events) > 0 {
 						changed++
+						if rolled != nil {
+							rolledParts = append(rolledParts, fmt.Sprintf("%s %d (%s)", name, rolled.Total, rolled.Breakdown()))
+						}
 					}
+				} else if rolled != nil {
+					rolledParts = append(rolledParts, fmt.Sprintf("%s %d (%s)", name, rolled.Total, rolled.Breakdown()))
 				}
 				return step(idx + 1), nil
 			}
@@ -518,18 +631,24 @@ func (m *Model) promptLog() overlay {
 
 func (m *Model) promptTimer() overlay {
 	p := &inputPrompt{
-		label: "Timer:",
-		help:  "N TEXT (in N rds) · rN TEXT (at round N) · rm NAME",
+		label: "Timer / cue:",
+		help:  "N TEXT · rN TEXT · after each|pcs|npcs|WHO TEXT · rm NAME",
 		suggest: func(text string) []string {
 			lower := strings.ToLower(text)
 			if !strings.HasPrefix(lower, "rm ") {
 				return nil
 			}
 			prefix := strings.TrimSpace(lower[3:])
+			enc := m.sess.Encounter()
 			var out []string
-			for _, t := range m.sess.Encounter().Timers {
+			for _, t := range enc.Timers {
 				if strings.HasPrefix(strings.ToLower(t.Name), prefix) {
 					out = append(out, "rm "+t.Name)
+				}
+			}
+			for _, c := range enc.Cues {
+				if strings.HasPrefix(strings.ToLower(c.Name), prefix) {
+					out = append(out, "rm "+c.Name)
 				}
 			}
 			return out
@@ -537,7 +656,23 @@ func (m *Model) promptTimer() overlay {
 	}
 	p.submit = func(m *Model, text string) (overlay, error) {
 		words := strings.Fields(text)
-		op, err := command.ParseTimerOp(m.sess.Encounter(), words)
+		enc := m.sess.Encounter()
+		var op command.Op
+		var err error
+		if len(words) > 0 && strings.EqualFold(words[0], "after") {
+			op, err = command.ParseCueOp(enc, words)
+		} else if len(words) >= 2 && strings.EqualFold(words[0], "rm") {
+			op, err = command.ParseTimerOp(enc, words)
+			if err != nil && strings.HasPrefix(err.Error(), "no timer matching ") {
+				if cueOp, cueErr := command.ParseCueOp(enc, words); cueErr == nil {
+					op, err = cueOp, nil
+				} else if !strings.HasPrefix(cueErr.Error(), "no cue matching ") {
+					err = cueErr
+				}
+			}
+		} else {
+			op, err = command.ParseTimerOp(enc, words)
+		}
 		if err != nil {
 			return p, err
 		}
@@ -560,6 +695,7 @@ func (m *Model) promptAdd() overlay {
 		count int // 0 for a single combatant
 		init  combat.Initiative
 		inits []combat.Initiative
+		rolls []dice.Result
 		maxHP int
 		hp    *int
 		temp  int
@@ -569,7 +705,7 @@ func (m *Model) promptAdd() overlay {
 	finish := func(m *Model, kind combat.Kind) overlay {
 		var added []combat.RowID
 		spec := combat.CombatantSpec{Name: name, Kind: kind, Initiative: init, MaxHP: maxHP, HP: hp, TempHP: temp}
-		ok := m.apply(func(e *combat.Encounter) ([]combat.Event, error) {
+		out, err := m.run(func(e *combat.Encounter) ([]combat.Event, error) {
 			if count == 0 {
 				id, evs, err := e.Add(spec)
 				added = []combat.RowID{id}
@@ -579,9 +715,16 @@ func (m *Model) promptAdd() overlay {
 			added = ids
 			return evs, err
 		})
-		if ok && len(added) > 0 {
+		if err != nil {
+			m.fail(err)
+			return nil
+		}
+		if len(added) > 0 {
 			m.selected = added[0]
 			m.syncSelection()
+		}
+		if len(rolls) > 0 && m.msg == "" {
+			m.info(command.FormatInitRolls(who, rolls, out.Events))
 		}
 		return nil
 	}
@@ -605,7 +748,7 @@ func (m *Model) promptAdd() overlay {
 	initStep := &inputPrompt{}
 	initStep.submit = func(m *Model, text string) (overlay, error) {
 		var err error
-		init, inits, err = command.ParseAddInitiative(text, count)
+		init, inits, rolls, err = command.ParseAddInitiativeRand(text, count, m.rng)
 		if err != nil {
 			return initStep, err
 		}
@@ -630,9 +773,9 @@ func (m *Model) promptAdd() overlay {
 		who = name
 		if count > 0 {
 			who = fmt.Sprintf("%s ×%d", name, count)
-			initStep.help = fmt.Sprintf("whole number to share (decimals filled in), or %d values separated by commas", count)
+			initStep.help = fmt.Sprintf("whole number or dice (d20+2 [each]), or %d comma-separated values", count)
 		} else {
-			initStep.help = "decimals break ties, e.g. 15.2"
+			initStep.help = "decimals break ties (e.g. 15.2), or dice (e.g. d20+2)"
 		}
 		initStep.label = "Add " + who + " · initiative:"
 		return initStep, nil
@@ -765,4 +908,20 @@ func (m *Model) askEndTied(ties []combat.BrokenTie) overlay {
 		}
 	}
 	return nil
+}
+
+// askMoveBeforeTrigger asks in 3.5e (FixedAnchor) whether to move a combatant
+// who just used a readied action to just before its trigger (RA3, D86).
+func (m *Model) askMoveBeforeTrigger(targetID, triggerID combat.RowID, targetName, triggerName string) overlay {
+	v, ok := m.sess.Encounter().JustBefore(triggerID, targetID)
+	if !ok {
+		return nil
+	}
+	return &choicePrompt{
+		question: fmt.Sprintf("Move %s to just before %s (%s)?", targetName, triggerName, v),
+		choices: []choice{
+			{key: "y", label: "move", run: func(m *Model) overlay { m.setInitiative(targetID, v, combat.AskToMoveEffects); return nil }},
+			{key: "n", label: "leave as is", run: func(*Model) overlay { return nil }},
+		},
+	}
 }

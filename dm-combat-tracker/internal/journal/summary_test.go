@@ -67,6 +67,13 @@ func TestSummary(t *testing.T) {
 		{[]combat.Event{combat.TimerAdded{EventMeta: m, Name: "Reinforcements", Remaining: 3}}, "Timer set: Reinforcements (3 rounds)"},
 		{[]combat.Event{combat.TimerRemoved{EventMeta: m, Name: "Reinforcements"}}, "Timer cancelled: Reinforcements"},
 		{[]combat.Event{combat.TimerExpired{EventMeta: m, Name: "Reinforcements"}}, "⏱ Reinforcements"},
+		{[]combat.Event{combat.CueAdded{EventMeta: m, Name: "Legendary action", After: "PC turns"}}, "Cue set: Legendary action (after PC turns)"},
+		{[]combat.Event{combat.CueRemoved{EventMeta: m, Name: "Legendary action"}}, "Cue cancelled: Legendary action"},
+		{[]combat.Event{combat.ConditionApplied{EventMeta: m, Target: "Thorin", Condition: "Readied", Remaining: &two, Trigger: "Goblin 2", Note: "axe"}}, "Readied applied to Thorin (when Goblin 2; 2 rounds; axe)"},
+		{[]combat.Event{combat.ReadiedUsed{EventMeta: m, Target: "Thorin", Trigger: "Goblin 2"}}, "Readied action used: Thorin"},
+		{[]combat.Event{combat.MoraleNoted{EventMeta: m, Group: "Goblin", Down: 2, Total: 4}}, "⚑ Goblins: 2 of 4 down"},
+		{[]combat.Event{combat.MoraleToggled{EventMeta: m, Enabled: false}}, "Morale cues off"},
+		{[]combat.Event{combat.MoraleToggled{EventMeta: m, Enabled: true}}, "Morale cues on"},
 		{[]combat.Event{combat.EffectTargetsChanged{EventMeta: m, Name: "Fog"}}, "combat.EffectTargetsChanged"}, // not emitted: no change
 	} {
 		if got := Summary(tc.evs); got != tc.want {

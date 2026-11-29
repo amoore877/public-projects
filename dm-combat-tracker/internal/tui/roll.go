@@ -64,8 +64,14 @@ func (m *Model) roll(e *dice.Expr) error {
 }
 
 // rollText is a roll as the status line shows it when there's room:
-// "2d6+2+1d4 = 14 · [5 3] +2 [4]" (DR4, D48).
-func rollText(r dice.Result) string { return r.String() + " · " + r.Breakdown() }
+// "2d6+2+1d4 = 14 · [5 3] +2 [4]" (DR4, D48), or with named parts
+// "1d6+3 fire/2 + 1d6 poison*2 = 13 · fire 3, poison 10 · …" (DD2).
+func rollText(r dice.Result) string {
+	if r.Expr.HasNames() {
+		return r.String() + " · " + r.PartsSummary(r.PartTotals()) + " · " + r.Breakdown()
+	}
+	return r.String() + " · " + r.Breakdown()
+}
 
 // rollLine fits a roll into width cells. The breakdown is cut first; if
 // even "EXPR = TOTAL" doesn't fit, the expression is cut and the total kept.

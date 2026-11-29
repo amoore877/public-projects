@@ -6,6 +6,7 @@ import (
 	"unicode"
 
 	"github.com/amoore877/public-projects/dm-combat-tracker/internal/combat"
+	"github.com/amoore877/public-projects/dm-combat-tracker/internal/dice"
 )
 
 // rowKind narrows which rows a name may match.
@@ -207,3 +208,149 @@ func allDigits(s string) bool {
 }
 
 func endsInDigit(s string) bool { return s != "" && isDigit(s[len(s)-1]) }
+
+// TargetAmount is one resolved combatant target with optional per-target
+// damage/heal modifiers (DD4, D53).
+type TargetAmount struct {
+	ID   combat.RowID
+	Name string
+	Mods []dice.TargetMod
+}
+
+// splitCommasOutsideBrackets splits s on ',' ignoring commas inside [...].
+func splitCommasOutsideBrackets(s string) []string {
+	var out []string
+	depth := 0
+	start := 0
+	for i := 0; i < len(s); i++ {
+		switch s[i] {
+		case '[':
+			depth++
+		case ']':
+			if depth > 0 {
+				depth--
+			}
+		case ',':
+			if depth == 0 {
+				out = append(out, s[start:i])
+				start = i + 1
+			}
+		}
+	}
+	out = append(out, s[start:])
+	return out
+}
+
+func bracketDepth(s string) int {
+	d := 0
+	for i := 0; i < len(s); i++ {
+		switch s[i] {
+		case '[':
+			d++
+		case ']':
+			d--
+		}
+	}
+	return d
+}
+
+// resolveTargetAmounts resolves a comma-separated list of combatants where
+// each entry may carry per-target modifiers ("g2/2", "g3[fire*0]",
+// "mira[/2 poison*2]"; DD4, D53).
+func resolveTargetAmounts(enc *combat.Encounter, text string) ([]TargetAmount, error) {
+	if strings.TrimSpace(text) == "" {
+		return nil, fmt.Errorf("missing combatant name")
+	}
+	if strings.Contains(text, ",") && !strings.ContainsAny(text, "[]") {
+		q := normalize(text)
+		for _, r := range enc.Order() {
+			if r.Combatant != nil && normalize(r.Name()) == q {
+				return []TargetAmount{{ID: r.ID(), Name: r.Name()}}, nil
+			}
+		}
+	}
+	var out []TargetAmount
+	for _, part := range splitCommasOutsideBrackets(text) {
+		namePart, mods, err := dice.SplitTargetMod(part)
+		if err != nil {
+			return nil, err
+		}
+		id, err := resolve(enc, namePart, combatantRow)
+		if err != nil {
+			return nil, err
+		}
+		c, _ := enc.Combatant(id)
+		dup := false
+		for _, x := range out {
+			if x.ID == id {
+				dup = true
+				break
+			}
+		}
+		if !dup {
+			out = append(out, TargetAmount{ID: id, Name: c.Name, Mods: mods})
+		}
+	}
+	return out, nil
+}
+
+// splitTargetAmounts splits words into a target list (with optional per-target
+// modifiers) and the remaining amount expression words (DD3–DD4).
+func splitTargetAmounts(enc *combat.Encounter, words []string) ([]TargetAmount, []string, error) {
+	// Every comma outside brackets belongs to the target list, and we must not
+	// split inside "[...]".
+	minK := 1
+	depth := 0
+	for i, w := range words {
+		for j := 0; j < len(w); j++ {
+			switch w[j] {
+			case '[':
+				depth++
+			case ']':
+				if depth > 0 {
+					depth--
+				}
+			case ',':
+				if depth == 0 {
+					minK = max(minK, i+1)
+					if j == len(w)-1 {
+						minK = max(minK, i+2)
+					}
+				}
+			}
+		}
+		if depth > 0 {
+			minK = max(minK, i+2)
+		}
+	}
+	var ambErr, firstErr, fallbackErr error
+	for k := len(words) - 1; k >= minK; k-- {
+		head := strings.Join(words[:k], " ")
+		if bracketDepth(head) != 0 {
+			continue
+		}
+		if k >= 2 && allDigits(words[k-1]) && endsInDigit(words[k-2]) {
+			continue
+		}
+		targets, err := resolveTargetAmounts(enc, head)
+		if err == nil {
+			return targets, words[k:], nil
+		}
+		if _, ok := err.(*AmbiguousError); ok && ambErr == nil {
+			ambErr = err
+		}
+		if !strings.HasSuffix(words[k-1], ",") {
+			firstErr = err
+		}
+		fallbackErr = err
+	}
+	switch {
+	case ambErr != nil:
+		return nil, nil, ambErr
+	case firstErr != nil:
+		return nil, nil, firstErr
+	case fallbackErr != nil:
+		return nil, nil, fallbackErr
+	}
+	return nil, nil, fmt.Errorf("missing combatant name")
+}

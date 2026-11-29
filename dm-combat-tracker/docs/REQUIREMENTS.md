@@ -120,8 +120,8 @@ Area effects show up as **their own row in the table and as linked conditions on
 - ✅ Rulesets: make the tracker correct for systems other than D&D 5e, starting with D&D 3.5. See [Rulesets](#rulesets).
 - Encounter templates: preload a prepared set of NPCs before combat starts.
 - ✅ Undo and redo of any change. See [Undo and redo](#undo-and-redo).
-- Dice roller: type an expression like `2d6+2+1d4` and see the total and each die. See [Dice roller](#dice-roller).
-- Dice in damage and healing: roll and apply in one step, with halving, doubling and immunity per damage type and per target. See [Dice in damage and healing](#dice-in-damage-and-healing).
+- ✅ Dice roller: type an expression like `2d6+2+1d4` and see the total and each die. See [Dice roller](#dice-roller).
+- ✅ Dice in damage and healing: roll and apply in one step, with halving, doubling and immunity per damage type and per target. See [Dice in damage and healing](#dice-in-damage-and-healing).
 - ✅ Carry over PCs between fights: keep the party's state when ending combat instead of re-entering them every encounter. See [Carry over PCs between fights](#carry-over-pcs-between-fights).
 - ✅ Quick initiative pass: step through every combatant entering initiatives back-to-back without repeated navigation. See [Quick initiative pass](#quick-initiative-pass).
 - ✅ Fuzzy jump: jump table selection by typing part of a row's name. See [Fuzzy jump](#fuzzy-jump).
@@ -129,8 +129,8 @@ Area effects show up as **their own row in the table and as linked conditions on
 - ✅ Counters / pips (resources): attach lightweight named counters to combatants (Legendary Actions, Reactions, Legendary Resistances, ammo) with optional turn-start reset. See [Counters and resources](#counters-and-resources).
 - ✅ Round countdowns: standalone reminders that tick at the start of each new round and alert + log when due. See [Round countdowns](#round-countdowns).
 - ✅ End-of-turn durations: allow timed conditions and area effects to count down at the end of their anchor's turn (`1e`) alongside start-of-turn defaults. See [End-of-turn durations](#end-of-turn-durations).
-- Tied effects: effects that end with their source or with concentration ask to end when that tie breaks. See [Tied effects](#tied-effects).
-- Table-side features: rolled initiative, after-turn cues, damage reminders, random pick, readied actions, morale cue and bookmarks. See [Table-side features](#table-side-features).
+- ✅ Tied effects: effects that end with their source or with concentration ask to end when that tie breaks. See [Tied effects](#tied-effects).
+- ✅ Table-side features: rolled initiative, after-turn cues, damage reminders, random pick, readied actions, morale cue and bookmarks. See [Table-side features](#table-side-features).
 
 ### Rulesets
 
