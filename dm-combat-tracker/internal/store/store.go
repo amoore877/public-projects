@@ -45,6 +45,7 @@ func Load(path string, clock combat.Clock) (*combat.Encounter, error) {
 	} else {
 		return nil, fmt.Errorf("state %s: %w %q", path, combat.ErrUnknownRuleset, enc.Ruleset)
 	}
+	from := enc.SchemaVersion
 	enc.SchemaVersion = combat.SchemaVersion
 	switch enc.Status {
 	case combat.Setup, combat.Active, combat.Ended:
@@ -54,6 +55,7 @@ func Load(path string, clock combat.Clock) (*combat.Encounter, error) {
 	if err := check(&enc); err != nil {
 		return nil, fmt.Errorf("state %s: %w", path, err)
 	}
+	enc.Upgrade(from)
 	enc.SetClock(clock)
 	return &enc, nil
 }

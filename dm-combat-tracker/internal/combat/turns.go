@@ -7,8 +7,10 @@ import "fmt"
 type TurnRecord struct {
 	PrevCurrent       RowID              `json:"prevCurrent"`
 	PrevRound         int                `json:"prevRound"`
-	PrevDelayed       []RowID            `json:"prevDelayed,omitempty"`
-	Ticked            []RowID            `json:"ticked,omitempty"` // conditions/effects decremented but still present
+	Ticked            []RowID            `json:"ticked,omitempty"`     // conditions/effects decremented but still present
+	TickedPrev        []int              `json:"tickedPrev,omitempty"` // their TickedRound before, by index (D75)
+	Started           []StartedRow       `json:"started,omitempty"`    // rows whose StartedRound changed (D75)
+	Moved             []MovedRow         `json:"moved,omitempty"`      // a Delay's initiative edits, undone by Previous (D78)
 	ExpiredConditions []ExpiredCondition `json:"expiredConditions,omitempty"`
 	ExpiredEffects    []Effect           `json:"expiredEffects,omitempty"`
 	ResetResources    []ResetResource    `json:"resetResources,omitempty"`
@@ -22,11 +24,27 @@ type ExpiredTimer struct {
 	Timer Timer `json:"timer"`
 }
 
+// StartedRow records a row's StartedRound before a turn change (D75).
+type StartedRow struct {
+	ID   RowID `json:"id"`
+	Prev int   `json:"prev"`
+}
+
+// MovedRow records a row's initiative before a Delay moved it (D78).
+type MovedRow struct {
+	ID   RowID      `json:"id"`
+	From Initiative `json:"from"`
+}
+
 // ResetResource records a turn-start resource reset so Previous can restore it (D67).
 type ResetResource struct {
 	OwnerID RowID  `json:"ownerId"`
 	Name    string `json:"name"`
 	Prev    int    `json:"prev"`
+	// PrevRound is its ResetRound before. NoChange marks a resource already at
+	// max, whose value Previous leaves alone.
+	PrevRound int  `json:"prevRound,omitempty"`
+	NoChange  bool `json:"noChange,omitempty"`
 }
 
 // ExpiredCondition is a condition removed by a countdown, kept for rewind.
@@ -50,6 +68,7 @@ func (e *Encounter) Start() ([]Event, error) {
 	e.Status = Active
 	e.Round = 1
 	e.Current = order[0].ID()
+	order[0].setStarted(1)
 	entries := make([]OrderEntry, len(order))
 	for i, r := range order {
 		entries[i] = OrderEntry{Name: r.Name(), Initiative: r.Initiative(), IsEffect: r.Effect != nil}
@@ -118,7 +137,7 @@ func (e *Encounter) Next() ([]Event, error) {
 }
 
 func (e *Encounter) newRecord() TurnRecord {
-	return TurnRecord{PrevCurrent: e.Current, PrevRound: e.Round, PrevDelayed: append([]RowID(nil), e.Delayed...)}
+	return TurnRecord{PrevCurrent: e.Current, PrevRound: e.Round}
 }
 
 func (e *Encounter) pushHistory(rec TurnRecord) {
@@ -128,9 +147,10 @@ func (e *Encounter) pushHistory(rec TurnRecord) {
 	}
 }
 
-// advance moves Current to the row after order[idx] and starts its turn.
-// If that row is an unsourced effect that expires on its own turn, the turn
-// moves on.
+// advance starts the turn of the first row after order[idx] whose turn
+// hasn't started this round (D75), wrapping into a new round when there is
+// none. If that row is an unsourced effect that expires on its own turn, the
+// turn moves on.
 func (e *Encounter) advance(order []Row, idx int, rec *TurnRecord) []Event {
 	var evs []Event
 	for {
@@ -138,23 +158,25 @@ func (e *Encounter) advance(order []Row, idx int, rec *TurnRecord) []Event {
 			e.Current = 0
 			return evs
 		}
-		next := idx + 1
-		if next >= len(order) {
+		next := -1
+		for j := idx + 1; j < len(order); j++ {
+			if order[j].startedRound() < e.Round {
+				next = j
+				break
+			}
+		}
+		if next < 0 {
 			next = 0
 			e.Round++
-			e.Delayed = nil
 			e.Current = order[0].ID()
 			evs = append(evs, RoundStarted{EventMeta: e.meta()})
 			evs = append(evs, e.tickTimers(rec)...)
 		}
 		e.Current = order[next].ID()
-		if containsID(e.Delayed, e.Current) {
-			// It already started a turn this round and stepped aside (RS10).
-			e.Delayed = removeID(append([]RowID(nil), e.Delayed...), e.Current)
-		} else {
-			evs = append(evs, e.tick(e.Current, rec)...)
-		}
+		evs = append(evs, e.tick(e.Current, rec)...)
 		if r, ok := e.row(e.Current); ok {
+			rec.Started = append(rec.Started, StartedRow{ID: r.ID(), Prev: r.startedRound()})
+			r.setStarted(e.Round)
 			m := e.meta()
 			return append(evs, TurnStarted{EventMeta: m, ID: r.ID(), Name: r.Name()})
 		}
@@ -169,10 +191,14 @@ func (e *Encounter) advance(order []Row, idx int, rec *TurnRecord) []Event {
 func (e *Encounter) tick(id RowID, rec *TurnRecord) []Event {
 	if cur, ok := e.Combatant(id); ok {
 		for _, res := range cur.Resources {
-			if res.ResetOnTurn && res.Max != nil && res.Current != *res.Max {
-				rec.ResetResources = append(rec.ResetResources, ResetResource{OwnerID: cur.ID, Name: res.Name, Prev: res.Current})
-				res.Current = *res.Max
+			if !res.ResetOnTurn || res.Max == nil || res.ResetRound == e.Round {
+				continue
 			}
+			rec.ResetResources = append(rec.ResetResources, ResetResource{
+				OwnerID: cur.ID, Name: res.Name, Prev: res.Current,
+				PrevRound: res.ResetRound, NoChange: res.Current == *res.Max,
+			})
+			res.Current, res.ResetRound = *res.Max, e.Round
 		}
 	}
 	return e.tickAnchored(id, false, rec)
@@ -216,7 +242,7 @@ func (e *Encounter) tickConditions(c *Combatant, anchor RowID, endOfTurn bool, r
 		if owner == 0 {
 			owner = c.ID
 		}
-		if cond.Remaining == nil || cond.EndOfTurn != endOfTurn || owner != anchor {
+		if cond.Remaining == nil || cond.EndOfTurn != endOfTurn || owner != anchor || cond.TickedRound == e.Round {
 			kept = append(kept, cond)
 			continue
 		}
@@ -229,6 +255,8 @@ func (e *Encounter) tickConditions(c *Combatant, anchor RowID, endOfTurn bool, r
 		}
 		*cond.Remaining--
 		rec.Ticked = append(rec.Ticked, cond.ID)
+		rec.TickedPrev = append(rec.TickedPrev, cond.TickedRound)
+		cond.TickedRound = e.Round
 		kept = append(kept, cond)
 	}
 	c.Conditions = kept
@@ -237,7 +265,7 @@ func (e *Encounter) tickConditions(c *Combatant, anchor RowID, endOfTurn bool, r
 
 // tickEffect counts an effect down by one round, removing it at zero.
 func (e *Encounter) tickEffect(fx *Effect, rec *TurnRecord) []Event {
-	if fx.Remaining == nil {
+	if fx.Remaining == nil || fx.TickedRound == e.Round {
 		return nil
 	}
 	if *fx.Remaining <= 1 {
@@ -251,6 +279,8 @@ func (e *Encounter) tickEffect(fx *Effect, rec *TurnRecord) []Event {
 	}
 	*fx.Remaining--
 	rec.Ticked = append(rec.Ticked, fx.ID)
+	rec.TickedPrev = append(rec.TickedPrev, fx.TickedRound)
+	fx.TickedRound = e.Round
 	return nil
 }
 
@@ -281,11 +311,17 @@ func (e *Encounter) Previous() ([]Event, error) {
 	}
 	e.History = e.History[:len(e.History)-1]
 
-	for _, id := range rec.Ticked {
+	for i, id := range rec.Ticked {
+		prev := 0
+		if i < len(rec.TickedPrev) {
+			prev = rec.TickedPrev[i]
+		}
 		if cond := e.findCondition(id); cond != nil && cond.Remaining != nil {
 			*cond.Remaining++
+			cond.TickedRound = prev
 		} else if fx, ok := e.Effect(id); ok && fx.Remaining != nil {
 			*fx.Remaining++
+			fx.TickedRound = prev
 		}
 	}
 	for _, x := range rec.ExpiredEffects {
@@ -324,7 +360,10 @@ func (e *Encounter) Previous() ([]Event, error) {
 	for _, x := range rec.ResetResources {
 		if c, ok := e.Combatant(x.OwnerID); ok {
 			if res := findResource(c, x.Name); res != nil {
-				res.Current = x.Prev
+				if !x.NoChange {
+					res.Current = x.Prev
+				}
+				res.ResetRound = x.PrevRound
 			}
 		}
 	}
@@ -340,11 +379,27 @@ func (e *Encounter) Previous() ([]Event, error) {
 		e.Timers = append(e.Timers[:at], append([]*Timer{&tm}, e.Timers[at:]...)...)
 	}
 
+	for i := len(rec.Started) - 1; i >= 0; i-- {
+		if r, ok := e.row(rec.Started[i].ID); ok {
+			r.setStarted(rec.Started[i].Prev)
+		}
+	}
+	var evs []Event
+	for _, mv := range rec.Moved {
+		if r, ok := e.row(mv.ID); ok && r.Initiative() != mv.From {
+			evs = append(evs, InitiativeChanged{EventMeta: e.meta(), ID: mv.ID, Name: r.Name(), From: r.Initiative(), To: mv.From})
+			if r.Combatant != nil {
+				r.Combatant.Initiative = mv.From
+			} else {
+				r.Effect.Initiative = mv.From
+			}
+		}
+	}
+
 	e.Current = rec.PrevCurrent
 	e.Round = rec.PrevRound
-	e.Delayed = rec.PrevDelayed
 	m := e.meta()
-	return []Event{TurnRewound{EventMeta: m, ID: e.Current, Name: m.TurnHolder}}, nil
+	return append(evs, TurnRewound{EventMeta: m, ID: e.Current, Name: m.TurnHolder}), nil
 }
 
 func (e *Encounter) findCondition(id RowID) *Condition {
@@ -365,4 +420,73 @@ func indexOf(order []Row, id RowID) int {
 		}
 	}
 	return -1
+}
+
+// Upgrade brings an encounter saved under an older schema up to date. A v2
+// file has no per-row turn or countdown marks (D75): rows up to the turn
+// holder are marked as having started this round, along with what counted
+// down on their turns, and v2's Delayed rows are marked as still owed their
+// turn. Turn history is dropped, since v2 records can't rewind v3 marks.
+func (e *Encounter) Upgrade(from int) {
+	if from >= 3 {
+		return
+	}
+	if e.Status == Active {
+		order := e.Order()
+		cur := indexOf(order, e.Current)
+		for i, r := range order {
+			if i > cur {
+				break
+			}
+			r.setStarted(e.Round)
+			e.markTicked(r.ID(), false)
+			if i < cur {
+				e.markTicked(r.ID(), true)
+			}
+		}
+		for _, id := range e.LegacyDelayed {
+			if r, ok := e.row(id); ok {
+				r.setStarted(e.Round - 1)
+				e.markTicked(id, false)
+			}
+		}
+	}
+	e.LegacyDelayed = nil
+	e.History = nil
+	e.pinSlots()
+}
+
+// markTicked marks what row id's turn counts down (start or end of turn) as
+// already counted this round, matching tickAnchored's anchoring.
+func (e *Encounter) markTicked(id RowID, endOfTurn bool) {
+	fixed := e.Rules().FixedAnchor
+	if c, ok := e.Combatant(id); ok {
+		if !endOfTurn {
+			for _, res := range c.Resources {
+				res.ResetRound = e.Round
+			}
+		}
+		for _, x := range e.Combatants {
+			for _, cond := range x.Conditions {
+				owner := cond.SourceID
+				if owner == 0 {
+					owner = x.ID
+				}
+				if owner == id && cond.EndOfTurn == endOfTurn {
+					cond.TickedRound = e.Round
+				}
+			}
+		}
+		if !fixed {
+			for _, fx := range e.EffectsFrom(id) {
+				if fx.EndOfTurn == endOfTurn {
+					fx.TickedRound = e.Round
+				}
+			}
+		}
+		return
+	}
+	if fx, ok := e.Effect(id); ok && (fx.SourceID == 0 || fixed) && fx.EndOfTurn == endOfTurn {
+		fx.TickedRound = e.Round
+	}
 }

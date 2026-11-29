@@ -106,8 +106,8 @@ func TestSetInitiativeDirect(t *testing.T) {
 	// Moving turn holder past Orc does NOT Delay and does NOT ask about effects (D61).
 	evs = must(t)(e.SetInitiativeDirect(mira, ini(t, "5")))
 	wantKinds(t, evs, "InitiativeChanged")
-	if e.Current != mira || len(e.Delayed) != 0 {
-		t.Errorf("turn should stay on Mira without Delay: current=%d delayed=%v", e.Current, e.Delayed)
+	if e.Current != mira {
+		t.Errorf("turn should stay on Mira without Delay: current=%d", e.Current)
 	}
 	// Effect rows are refused.
 	if _, err := e.SetInitiativeDirect(fx, ini(t, "12")); err == nil {

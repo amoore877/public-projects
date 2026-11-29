@@ -12,7 +12,7 @@ import (
 
 // SchemaVersion is the current encounter serialization version.
 // Version 2 added Ruleset; version 1 files load as the default ruleset.
-const SchemaVersion = 2
+const SchemaVersion = 3
 
 // historyCap bounds how many turn advances Previous can rewind.
 const historyCap = 50
@@ -65,11 +65,11 @@ type Encounter struct {
 	Effects       []*Effect    `json:"effects"`
 	Timers        []*Timer     `json:"timers,omitempty"` // standalone round countdowns (RC1, D69)
 	History       []TurnRecord `json:"history"`
-	// Delayed holds rows that stepped aside during their turn this round
-	// (RS10, D36). Their turn comes again at their new count, but their
-	// durations don't count down a second time. Cleared each new round.
-	Delayed []RowID `json:"delayed,omitempty"`
-	LogPath string  `json:"logPath,omitempty"`
+	// LegacyDelayed is schema v2's list of rows that stepped aside this round
+	// (D36). It is read only to upgrade an old file (Upgrade) and never written:
+	// v3 tracks turns and countdowns per row instead (D75).
+	LegacyDelayed []RowID `json:"delayed,omitempty"`
+	LogPath       string  `json:"logPath,omitempty"`
 	// EndedKeepPCs records End's carry-over choice (D57) so a restart that
 	// finds an Ended file can still seed the next fight with the party.
 	EndedKeepPCs bool `json:"endedKeepPcs,omitempty"`
@@ -93,6 +93,10 @@ type Combatant struct {
 	Resources  []*Resource  `json:"resources,omitempty"` // generic named counters / pips (RP1, D66)
 	Note       string       `json:"note,omitempty"`
 	AddedSeq   int          `json:"addedSeq"`
+	// StartedRound is the last round this row's turn started (D75). A row
+	// whose turn already started this round is skipped by Next, unless a
+	// Delay sets it back so the row acts again at its new count.
+	StartedRound int `json:"startedRound,omitempty"`
 }
 
 // Resource is a generic named counter on a combatant (Legendary Actions,
@@ -104,6 +108,7 @@ type Resource struct {
 	Current     int    `json:"current"`
 	Max         *int   `json:"max,omitempty"`
 	ResetOnTurn bool   `json:"resetOnTurn,omitempty"`
+	ResetRound  int    `json:"resetRound,omitempty"` // last round a turn start reset it (D75)
 }
 
 // Bloodied reports whether HP is at or below half (display only).
@@ -121,6 +126,9 @@ type Condition struct {
 	// SourceID is the creature that caused the condition (RS7, G8). When set,
 	// the duration counts down on the source's turn instead of the bearer's.
 	SourceID RowID `json:"sourceId,omitempty"`
+	// TickedRound is the last round this condition counted down (D75), so it
+	// counts down at most once a round however its anchor moves.
+	TickedRound int `json:"tickedRound,omitempty"`
 }
 
 // Effect is an area spell or ability. It is its own row in the turn order and
@@ -135,6 +143,12 @@ type Effect struct {
 	Targets    []RowID    `json:"targets"`
 	Note       string     `json:"note,omitempty"`
 	AddedSeq   int        `json:"addedSeq"`
+	// Slot is the AddedSeq of the source a pinned effect sorts with (3.5e,
+	// D76). It holds after the source moves or leaves, until the effect ends
+	// or its own initiative is edited.
+	Slot         int `json:"slot,omitempty"`
+	StartedRound int `json:"startedRound,omitempty"` // see Combatant.StartedRound
+	TickedRound  int `json:"tickedRound,omitempty"`  // see Condition.TickedRound
 }
 
 // Timer is a standalone countdown reminder that ticks at the start of each
@@ -173,6 +187,21 @@ func (r Row) Initiative() Initiative {
 		return r.Combatant.Initiative
 	}
 	return r.Effect.Initiative
+}
+
+func (r Row) startedRound() int {
+	if r.Combatant != nil {
+		return r.Combatant.StartedRound
+	}
+	return r.Effect.StartedRound
+}
+
+func (r Row) setStarted(round int) {
+	if r.Combatant != nil {
+		r.Combatant.StartedRound = round
+	} else {
+		r.Effect.StartedRound = round
+	}
 }
 
 func (r Row) seq() int {
@@ -337,6 +366,10 @@ func (e *Encounter) orderKey(r Row, fixed bool) orderKey {
 	k := orderKey{init: r.Initiative(), seq: r.seq()}
 	if r.Combatant != nil {
 		k.slot, k.lane = r.Combatant.AddedSeq, 1
+		return k
+	}
+	if fixed && r.Effect.Slot != 0 {
+		k.slot = r.Effect.Slot
 		return k
 	}
 	if fixed && r.Effect.SourceID != 0 {

@@ -343,3 +343,36 @@ func TestLoadCountsHistoryAndTimerIDs(t *testing.T) {
 		t.Errorf("counters %d/%d, want 12/6", enc.NextID, enc.NextSeq)
 	}
 }
+
+// A v2 file mid-fight is upgraded on load: its Delayed list is read once
+// (D75), turn history is dropped, and the file saves as v3.
+func TestLoadUpgradesV2(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "state.json")
+	v2 := `{"schemaVersion":2,"status":"active","ruleset":"5e","round":1,"current":2,
+"combatants":[
+ {"id":1,"name":"Thorin","kind":"pc","initiative":18000,"hp":40,"maxHp":40,"tempHp":0,"conditions":[],"addedSeq":1},
+ {"id":2,"name":"Goblin","kind":"npc","initiative":12000,"hp":7,"maxHp":7,"tempHp":0,"conditions":[],"addedSeq":2},
+ {"id":3,"name":"Mira","kind":"pc","initiative":11000,"hp":27,"maxHp":27,"tempHp":0,"conditions":[],"addedSeq":3}],
+"effects":[],"history":[{"prevCurrent":3,"prevRound":1}],"delayed":[3],"nextId":3,"nextSeq":3}`
+	if err := os.WriteFile(path, []byte(v2), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	enc, err := Load(path, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if enc.SchemaVersion != combat.SchemaVersion || enc.LegacyDelayed != nil || len(enc.History) != 0 {
+		t.Fatalf("schema %d delayed %v history %d", enc.SchemaVersion, enc.LegacyDelayed, len(enc.History))
+	}
+	thorin, _ := enc.Combatant(1)
+	if thorin.StartedRound != 1 {
+		t.Errorf("Thorin acted before the turn holder: started %d, want 1", thorin.StartedRound)
+	}
+	if err := Save(path, enc); err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := os.ReadFile(path)
+	if strings.Contains(string(raw), `"delayed"`) {
+		t.Error("v3 file still writes delayed")
+	}
+}

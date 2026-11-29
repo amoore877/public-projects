@@ -1356,3 +1356,30 @@ func TestEndOfTurnDurations(t *testing.T) {
 		t.Errorf("end-of-turn log lines missing:\n%s", log)
 	}
 }
+
+// 3.5e: Mira delays while tied with Thorin. Bless keeps her old slot instead
+// of re-sorting after Thorin and taking a second turn, and p straight after
+// the Delay puts her back on 15 (D76, D78).
+func TestDelayKeepsEffectSlot(t *testing.T) {
+	dir := t.TempDir()
+	a := launch(t, dir, "--ruleset", "3.5e")
+	a.do(":add Mira 15 27 pc"+enter, "27/27")
+	a.do(":add Thorin 15 44 pc"+enter, "44/44")
+	a.do(":add Goblin 12 7"+enter, "7/7")
+	a.do(":fx Bless 3 from mira"+enter, "◆ Bless")
+	a.do(":start"+enter, "Round 1 ─ Turn: Bless")
+	a.do("n", "Round 1 ─ Turn: Mira")
+	a.do(":init mira 11"+enter, "move them too?")
+	a.do("n", "turn passes to Thorin")
+	if got := a.names(); got != "◆ Bless, Thorin, Goblin, Mira" {
+		t.Fatalf("after the delay: %s", got)
+	}
+	a.do("n", "Round 1 ─ Turn: Goblin")
+	a.rowShows("Bless", "3 rds")
+	a.do("p", "Round 1 ─ Turn: Thorin")
+	a.do("p", "Round 1 ─ Turn: Mira")
+	if got := a.names(); got != "◆ Bless, Mira, Thorin, Goblin" {
+		t.Fatalf("after p over the delay: %s", got)
+	}
+	a.quit()
+}

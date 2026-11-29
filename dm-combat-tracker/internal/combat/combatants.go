@@ -207,6 +207,7 @@ func (e *Encounter) Remove(id RowID, sourced SourcedEffects) ([]Event, error) {
 		return nil, nd
 	}
 
+	e.pinSlots()
 	order := e.Order()
 	oldIdx := indexOf(order, e.Current)
 	removingCurrent := false
@@ -314,13 +315,14 @@ func (e *Encounter) SetInitiative(id RowID, v Initiative, move SourceMove) ([]Ev
 		}
 		return nil, me
 	}
+	e.pinSlots()
 	oldOrder := e.Order()
-	oldIdx := indexOf(oldOrder, id)
 	evs := []Event{InitiativeChanged{EventMeta: e.meta(), ID: id, Name: r.Name(), From: from, To: v}}
 	if r.Combatant != nil {
 		r.Combatant.Initiative = v
 	} else {
 		r.Effect.Initiative = v
+		r.Effect.Slot = 0 // moved on its own, it no longer sorts with its source (D76)
 	}
 	movedIDs := map[RowID]bool{id: true}
 	if move == MoveEffects {
@@ -331,31 +333,8 @@ func (e *Encounter) SetInitiative(id RowID, v Initiative, move SourceMove) ([]Ev
 			evs = append(evs, InitiativeChanged{EventMeta: e.meta(), ID: fx.ID, Name: fx.Name, From: old, To: fx.Initiative})
 		}
 	}
-	if e.Status == Active && id == e.Current {
-		var nextUnmoved RowID
-		for j := oldIdx + 1; j < len(oldOrder); j++ {
-			if !movedIDs[oldOrder[j].ID()] {
-				nextUnmoved = oldOrder[j].ID()
-				break
-			}
-		}
-		if nextUnmoved != 0 {
-			order := e.Order()
-			next := indexOf(order, nextUnmoved)
-			if indexOf(order, id) > next {
-				rec := e.newRecord()
-				e.Delayed = append(e.Delayed, id)
-				if move == MoveEffects {
-					for _, fx := range owned {
-						if indexOf(oldOrder, fx.ID) < oldIdx && indexOf(order, fx.ID) > next {
-							e.Delayed = append(e.Delayed, fx.ID)
-						}
-					}
-				}
-				evs = append(evs, e.advance(order, next-1, &rec)...)
-				e.pushHistory(rec)
-			}
-		}
+	if e.Status == Active && movedIDs[e.Current] {
+		evs = append(evs, e.delayIfPassed(oldOrder, movedIDs, from, v)...)
 	}
 	return evs, nil
 }
@@ -441,4 +420,62 @@ func removeID(ids []RowID, id RowID) []RowID {
 		}
 	}
 	return out
+}
+
+// delayIfPassed passes the turn on when an initiative edit moved the turn
+// holder past the row that came after it (RS10, D36, D77), whichever row was
+// edited. Rows in moved that already started a turn this round and now sort
+// after that row act again at their new count; D75 keeps their countdowns
+// from running twice. The record keeps each moved row's old initiative so
+// Previous undoes the Delay (D78).
+func (e *Encounter) delayIfPassed(oldOrder []Row, moved map[RowID]bool, from, to Initiative) []Event {
+	curOld := indexOf(oldOrder, e.Current)
+	var nextUnmoved RowID
+	for j := curOld + 1; j < len(oldOrder); j++ {
+		if !moved[oldOrder[j].ID()] {
+			nextUnmoved = oldOrder[j].ID()
+			break
+		}
+	}
+	if nextUnmoved == 0 {
+		return nil
+	}
+	order := e.Order()
+	next := indexOf(order, nextUnmoved)
+	if indexOf(order, e.Current) < next {
+		return nil
+	}
+	rec := e.newRecord()
+	for _, r := range oldOrder {
+		id := r.ID()
+		if !moved[id] {
+			continue
+		}
+		was := r.Initiative() - (to - from) // every moved row shifted by the same amount
+		rec.Moved = append(rec.Moved, MovedRow{ID: id, From: was})
+		if r.startedRound() == e.Round && indexOf(oldOrder, id) <= curOld && indexOf(order, id) > next {
+			rec.Started = append(rec.Started, StartedRow{ID: id, Prev: e.Round})
+			r.setStarted(e.Round - 1)
+		}
+	}
+	evs := e.advance(order, next-1, &rec)
+	e.pushHistory(rec)
+	return evs
+}
+
+// pinSlots records the slot of every effect pinned to its source by a shared
+// initiative (3.5e, D32), so it keeps that slot after the source moves or
+// leaves (D76).
+func (e *Encounter) pinSlots() {
+	if !e.Rules().FixedAnchor {
+		return
+	}
+	for _, fx := range e.Effects {
+		if fx.Slot != 0 || fx.SourceID == 0 {
+			continue
+		}
+		if src, ok := e.Combatant(fx.SourceID); ok && src.Initiative == fx.Initiative {
+			fx.Slot = src.AddedSeq
+		}
+	}
 }

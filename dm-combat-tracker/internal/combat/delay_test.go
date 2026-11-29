@@ -41,9 +41,6 @@ func TestDelayPassesTheTurn(t *testing.T) {
 	if currentName(e) != "Mira" || e.Round != 1 || remainingOf(t, c, "Blessed") != 2 {
 		t.Errorf("Mira's second turn: turn %s round %d blessed %d", currentName(e), e.Round, remainingOf(t, c, "Blessed"))
 	}
-	if len(e.Delayed) != 0 {
-		t.Errorf("delayed = %v after Mira's turn came", e.Delayed)
-	}
 	must(t)(e.Next()) // Orc
 	must(t)(e.Next()) // round 2, Thorin
 	must(t)(e.Next()) // Goblin
@@ -53,16 +50,16 @@ func TestDelayPassesTheTurn(t *testing.T) {
 	}
 }
 
-// p steps back over the pass, one turn at a time; the new initiative stays,
-// like other edits.
+// p steps back over the pass, one turn at a time; stepping back over the
+// Delay itself puts Mira's initiative back (D78).
 func TestDelayRewinds(t *testing.T) {
 	e, mira := delayFight(t)
 	c, _ := e.Combatant(mira)
 	must(t)(e.SetInitiative(mira, ini(t, "11"), AskToMoveEffects))
 	must(t)(e.Next()) // Mira's second turn
 	must(t)(e.Previous())
-	if currentName(e) != "Goblin" || !containsID(e.Delayed, mira) {
-		t.Fatalf("one step back: turn %s delayed %v", currentName(e), e.Delayed)
+	if currentName(e) != "Goblin" || c.Initiative != ini(t, "11") {
+		t.Fatalf("one step back: turn %s init %s", currentName(e), c.Initiative)
 	}
 	must(t)(e.Next()) // her turn again: still no second countdown
 	if remainingOf(t, c, "Blessed") != 2 {
@@ -70,8 +67,8 @@ func TestDelayRewinds(t *testing.T) {
 	}
 	must(t)(e.Previous())
 	must(t)(e.Previous())
-	if currentName(e) != "Mira" || len(e.Delayed) != 0 || c.Initiative != ini(t, "11") {
-		t.Errorf("two steps back: turn %s delayed %v init %s", currentName(e), e.Delayed, c.Initiative)
+	if currentName(e) != "Mira" || c.Initiative != ini(t, "15") || remainingOf(t, c, "Blessed") != 2 {
+		t.Errorf("two steps back: turn %s init %s blessed %d", currentName(e), c.Initiative, remainingOf(t, c, "Blessed"))
 	}
 }
 
@@ -112,9 +109,9 @@ func TestInitiativeEditsThatKeepTheTurn(t *testing.T) {
 	wantKinds(t, must(t)(s.SetInitiative(a, ini(t, "1"), AskToMoveEffects)), "InitiativeChanged")
 }
 
-// A delayer removed before its turn comes again is forgotten at the next
-// round, and Delayed survives a save.
-func TestDelayedClearsAndPersists(t *testing.T) {
+// A Delay survives a save: after a round trip the delayer still acts again
+// this round without a second countdown (D75).
+func TestDelaySurvivesASave(t *testing.T) {
 	e, mira := delayFight(t)
 	must(t)(e.SetInitiative(mira, ini(t, "11"), AskToMoveEffects))
 	raw, err := json.Marshal(e)
@@ -122,13 +119,21 @@ func TestDelayedClearsAndPersists(t *testing.T) {
 		t.Fatal(err)
 	}
 	var back Encounter
-	if err := json.Unmarshal(raw, &back); err != nil || !containsID(back.Delayed, mira) {
-		t.Fatalf("delayed after a round trip: %v %v", back.Delayed, err)
+	if err := json.Unmarshal(raw, &back); err != nil {
+		t.Fatal(err)
 	}
+	back.SetClock(fixedClock())
+	must(t)(back.Next())
+	c, _ := back.Combatant(mira)
+	if currentName(&back) != "Mira" || back.Round != 1 || remainingOf(t, c, "Blessed") != 2 {
+		t.Errorf("after a round trip: turn %s round %d blessed %d", currentName(&back), back.Round, remainingOf(t, c, "Blessed"))
+	}
+
+	// A delayer removed before its turn comes again is simply gone.
 	must(t)(e.Remove(mira, AskAboutEffects))
 	must(t)(e.Next()) // Orc
 	must(t)(e.Next()) // round 2
-	if e.Delayed != nil {
-		t.Errorf("delayed = %v in a new round", e.Delayed)
+	if e.Round != 2 || currentName(e) != "Thorin" {
+		t.Errorf("round %d turn %s, want round 2 Thorin", e.Round, currentName(e))
 	}
 }

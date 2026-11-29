@@ -123,11 +123,16 @@ func TestSetInitiativeKeepsTurn(t *testing.T) {
 	if e.Current != b || orderNames(e) != "B,A" {
 		t.Errorf("current=%s order=%s", currentName(e), orderNames(e))
 	}
+	// A already acted this round, so the next turn is round 2's first (T5).
 	evs := must(t)(e.Next())
-	if e.Current != a || e.Round != 1 {
-		t.Errorf("after next: current=%s round=%d", currentName(e), e.Round)
+	if e.Current != b || e.Round != 2 {
+		t.Errorf("after next: current=%s round=%d, want B round 2", currentName(e), e.Round)
 	}
-	wantKinds(t, evs, "TurnStarted")
+	wantKinds(t, evs, "RoundStarted", "TurnStarted")
+	must(t)(e.Next())
+	if e.Current != a || e.Round != 2 {
+		t.Errorf("then: current=%s round=%d, want A round 2", currentName(e), e.Round)
+	}
 }
 
 func TestSerializationRoundTrip(t *testing.T) {
