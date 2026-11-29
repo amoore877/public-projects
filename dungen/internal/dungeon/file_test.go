@@ -22,7 +22,7 @@ func TestFileRoundTrip(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if scale != 10 || back.Entrance != d.Entrance || back.Opts != d.Opts || back.Seed != d.Seed {
+		if scale != 10 || back.Entrance != d.Entrance || !reflect.DeepEqual(back.Opts, d.Opts) || back.Seed != d.Seed {
 			t.Errorf("scale %d entrance %d opts %+v", scale, back.Entrance, back.Opts)
 		}
 		if !reflect.DeepEqual(back.Cells, d.Cells) || !reflect.DeepEqual(back.Rooms, d.Rooms) {

@@ -42,6 +42,9 @@ func TestInvariants(t *testing.T) {
 		{Aspect: "wide", Fill: 0.9},
 		{Aspect: "0.4", Hub: 1},
 		{Hub: -0.7, HubFrom: "back", Size: "medium"},
+		{Winding: Float(0), Merge: Float(1)},
+		{Winding: Float(1), Merge: Float(0), DeadEnds: 6, Rooms: 10, Width: 80, Height: 36},
+		{Winding: Float(0.7), DeadEnds: 3},
 	}
 	for _, base := range sizes {
 		for seed := range uint64(150) {

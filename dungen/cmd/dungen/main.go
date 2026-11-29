@@ -72,6 +72,9 @@ func runGenerate(args []string, stdout, stderr io.Writer) int {
 	fs.StringVar(&o.Aspect, "aspect", "any", "room shape: any, square, wide, tall, or a width÷height ratio like 1.5")
 	fs.Float64Var(&o.Hub, "hub", 0, "-1..1: big rooms in the middle (> 0) or at the edges (< 0)")
 	fs.StringVar(&o.HubFrom, "hub-from", "center", "where --hub measures from: center, or back (the top, away from the entrance)")
+	winding := fs.Float64("winding", 0.2, "0..1: 0 straight shots, 1 meandering switchbacks")
+	merge := fs.Float64("merge", 0.8, "0..1: how much corridors share routes; lower gives each link its own passage")
+	fs.IntVar(&o.DeadEnds, "deadends", 0, "short spurs that lead nowhere")
 	fs.StringVar(&o.Entrance, "entrance", "edge", "edge (the room nearest the bottom edge) or room:N")
 	scale := fs.Int("scale", 5, "feet per square in the key (0 for squares)")
 	out := outputFlags(fs)
@@ -88,6 +91,7 @@ func runGenerate(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "dungen: seed %q: must be a whole number\n", *seed)
 		return 2
 	}
+	o.Winding, o.Merge = winding, merge
 	if *scale < 0 {
 		fmt.Fprintln(stderr, "dungen: scale can't be negative")
 		return 2

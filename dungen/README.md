@@ -68,6 +68,9 @@ that made the map; doors and depths in it are worked out again on load.
 | `--fill 0..1` | random | how much of its area each room takes: 0.1 for cramped cells, 0.9 for rooms that fill their space |
 | `--aspect` | `any` | room shape: `square`, `wide` (2:1), `tall` (1:2), or a width÷height ratio like `1.5` |
 | `--hub -1..1` | 0 | where the big rooms go: toward the middle (1 gives a great hall), or out at the edges (−1) |
+| `--winding 0..1` | 0.2 | 0 is straight shots with one bend at most; 1 meanders, with switchbacks above 0.6 |
+| `--merge 0..1` | 0.8 | how much corridors share routes; lower gives each link its own passage (and shorter exit lists in the key) |
+| `--deadends N` | 0 | short corridors off the main ones that lead nowhere |
 | `--hub-from` | `center` | what `--hub` measures from: `center`, or `back` (the top edge, away from the entrance), for a throne room at the far end |
 | `--entrance` | `edge` | `edge` or `room:N` |
 | `--scale N` | 5 | feet per square in the key; `0` gives sizes in squares |
@@ -92,10 +95,16 @@ that made the map; doors and depths in it are worked out again on load.
   sometimes moves split lines away from (or toward) the hub point, which makes
   the areas there bigger (or smaller), and raises (or lowers) how much of its
   area a room takes the nearer it is.
+- **Hallways.** `--winding` lowers the cost of bending and adds a seeded random
+  cost to each rock square so paths wander; above 0.6 each corridor also goes
+  by a waypoint off to one side. `--merge` raises the cost of walking an
+  existing corridor, so new ones dig their own way. Dead ends are straight
+  spurs of 2–6 squares from a plain stretch of corridor that never touch
+  anything else.
 - **Numbers.** Rooms are numbered in reading order, top to bottom, then left to
   right.
 
-Planned features (winding halls, secret
+Planned features (secret
 loop-backs, shapes and symmetry, an editor) are in [docs/DESIGN.md](docs/DESIGN.md).
 
 ## Development

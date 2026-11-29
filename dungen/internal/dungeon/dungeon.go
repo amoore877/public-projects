@@ -60,6 +60,7 @@ type Dungeon struct {
 	Entrance int
 	owner    []int  // for Wall and Door squares, the index of their room
 	rects    []Rect // room floors by generation index, before numbering
+	halls    halls  // corridor costs while generating
 }
 
 // At returns the square at x, y; anything off the map is Rock.
@@ -89,7 +90,15 @@ type Options struct {
 	Aspect  string  `json:"aspect,omitempty"`  // any (default), square, wide, tall, or a width÷height ratio like 1.5
 	Hub     float64 `json:"hub,omitempty"`     // -1..1: big rooms toward the hub point (> 0) or away from it (< 0)
 	HubFrom string  `json:"hubFrom,omitempty"` // center (default) or back: the middle of the top edge, away from the entrance
+
+	// Hallway style (G11–G12). Nil means the default.
+	Winding  *float64 `json:"winding,omitempty"`  // 0..1: 0 straight shots, 1 meandering switchbacks (default 0.2)
+	Merge    *float64 `json:"merge,omitempty"`    // 0..1: how much corridors share routes (default 0.8)
+	DeadEnds int      `json:"deadEnds,omitempty"` // short spurs that lead nowhere
 }
+
+// Float is a helper for setting Winding and Merge.
+func Float(v float64) *float64 { return &v }
 
 // sizes are the --size presets: MinRoom, MaxRoom, Fill.
 var sizes = map[string]struct {
@@ -131,8 +140,8 @@ func (o Options) hubPoint() (float64, float64) {
 // scale, so the inputs travel with the output (G1).
 func (d *Dungeon) Command(scale int) string {
 	o := d.Opts
-	return fmt.Sprintf("dungen --seed %d --width %d --height %d --rooms %d --loops %d --min %d --max %d --fill %g --aspect %s --hub %g --hub-from %s --entrance %s --scale %d",
-		d.Seed, o.Width, o.Height, o.Rooms, o.Loops, o.MinRoom, o.MaxRoom, o.Fill, o.Aspect, o.Hub, o.HubFrom, o.Entrance, scale)
+	return fmt.Sprintf("dungen --seed %d --width %d --height %d --rooms %d --loops %d --min %d --max %d --fill %g --aspect %s --hub %g --hub-from %s --winding %g --merge %g --deadends %d --entrance %s --scale %d",
+		d.Seed, o.Width, o.Height, o.Rooms, o.Loops, o.MinRoom, o.MaxRoom, o.Fill, o.Aspect, o.Hub, o.HubFrom, *o.Winding, *o.Merge, o.DeadEnds, o.Entrance, scale)
 }
 
 // Limits on Options.
@@ -178,6 +187,12 @@ func (o *Options) defaults() error {
 	if o.HubFrom == "" {
 		o.HubFrom = "center"
 	}
+	if o.Winding == nil {
+		o.Winding = Float(0.2)
+	}
+	if o.Merge == nil {
+		o.Merge = Float(0.8)
+	}
 	switch {
 	case o.Fill < 0 || o.Fill > 1:
 		return fmt.Errorf("fill %g: must be 0 to 1", o.Fill)
@@ -185,6 +200,12 @@ func (o *Options) defaults() error {
 		return fmt.Errorf("hub %g: must be -1 to 1", o.Hub)
 	case o.HubFrom != "center" && o.HubFrom != "back":
 		return fmt.Errorf("hub-from %q: use center or back", o.HubFrom)
+	case *o.Winding < 0 || *o.Winding > 1:
+		return fmt.Errorf("winding %g: must be 0 to 1", *o.Winding)
+	case *o.Merge < 0 || *o.Merge > 1:
+		return fmt.Errorf("merge %g: must be 0 to 1", *o.Merge)
+	case o.DeadEnds < 0 || o.DeadEnds > 50:
+		return fmt.Errorf("deadends %d: must be 0 to 50", o.DeadEnds)
 	}
 	if _, ok := o.ratio(); !ok && o.Aspect != "any" {
 		return fmt.Errorf("aspect %q: use any, square, wide, tall, or a ratio from %g to %g", o.Aspect, minRatio, 1/minRatio)
@@ -250,16 +271,18 @@ func Generate(o Options) (*Dungeon, error) {
 		l.room = i
 	}
 	d.rects = rooms
+	d.halls = newHalls(rng, o, len(d.Cells))
 	for i, r := range rooms {
 		d.carveRoom(i, r)
 	}
 	joined := map[[2]int]bool{}
 	link := func(a, b int) {
-		d.dig(rooms[a], rooms[b])
+		d.dig(rng, rooms[a], rooms[b])
 		joined[[2]int{min(a, b), max(a, b)}] = true
 	}
 	root.join(rooms, link)
 	d.addLoops(rng, rooms, joined, max(o.Loops, 0), link)
+	d.addDeadEnds(rng, o.DeadEnds)
 	d.number(rooms)
 	if n, _ := o.entranceRoom(); n > 0 {
 		d.Entrance = n - 1

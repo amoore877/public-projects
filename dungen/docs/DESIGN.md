@@ -40,12 +40,17 @@ sets how strongly it applies wherever "how much" makes sense.
   - `--hub-from back` measures from the middle of the top edge, the far end from the bottom-edge entrance.
   - The remake line lists the resolved `--min`, `--max` and `--fill` instead of `--size`.
 
-### Hallway style
+### Hallway style, built as milestone 4
 
 - **G11. `--winding 0..1`** (default 0.2, close to today's corridors).
   - 0 means straight shots: a high cost for turning, one bend at most where possible.
   - Higher values lower the cost for turning and add seeded random cost to rock squares, so paths meander. Above 0.6, a corridor also routes through a random waypoint to the side of the straight line, which gives switchbacks.
 - **G12. `--merge 0..1`**, for how much corridors share routes (default 0.8, about today's level). Lower values make walking an existing corridor cost almost as much as digging, so each link gets its own passage. That also shortens the key's busy exit lists. `--deadends N` adds short spurs that end in rock, for searching.
+
+- **As built.** All costs are whole numbers. The defaults (0.2 and 0.8) are v0.1's costs exactly, and draw no random numbers, so default maps are unchanged.
+  - **Winding.** Below 0.2, turning costs up to 30 at winding 0. Above 0.2, turning drops toward 0 and each rock square gets a seeded random extra cost of up to 12. Above 0.6, the waypoint sits off the straight line by up to half its length, on a random side; if it lands on anything but rock, the corridor goes direct.
+  - **Merge.** Walking an existing corridor costs from 1 (at 0.8 and above) up to 7 (at 0), above digging rock, so corridors avoid each other but still cross.
+  - **Dead ends.** A spur starts only from a square with exactly two open neighbours, never a junction. A spur that can't fit after 30 tries is skipped.
 
 ### Connectedness and loop-backs
 
@@ -101,7 +106,7 @@ The editor comes in two forms over one shared core (G20): a local web page first
 | 1. ✅ Generator | G1–G4 | Text and SVG, key, reproduce command. |
 | 2. ✅ Entrance, depth, JSON | G5–G7 | Everything after needs depth or the file format. |
 | 3. ✅ Room sizing | G8–G10 | Pure placement changes; golden files for each preset. |
-| 4. Hallway style | G11–G12 | Cost tuning; tests assert bend counts for `--winding 0` and growth with higher values. |
+| 4. ✅ Hallway style | G11–G12 | Cost tuning; tests assert bend counts for `--winding 0` and growth with higher values. |
 | 5. Connectedness | G13–G14 | Typed passages, secret and service doors in text, SVG, and key. |
 | 6. Shapes | G15, G17 | Mask, strictness; invariant tests per shape (rooms inside at strict 1). |
 | 7. Symmetry | G16, G17 | Tests: at strict 1 the map equals its own mirror. |

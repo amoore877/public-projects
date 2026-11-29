@@ -1,6 +1,10 @@
 package dungeon
 
-import "container/heap"
+import (
+	"container/heap"
+	"math"
+	"math/rand/v2"
+)
 
 // What it costs a corridor to pass through each kind of square. Reusing
 // passages is cheap and digging rock is not, so corridors share routes.
@@ -13,14 +17,70 @@ const (
 	costWall = 40 // make a door
 )
 
-// dig joins room a to room b along the cheapest path between their centres,
-// turning rock into corridor and wall into door. The search tracks the
-// direction of travel and charges for turning while digging, so corridors run
-// straight with few bends rather than in staircases.
-func (d *Dungeon) dig(a, b Rect) {
+// halls holds the corridor costs that --winding and --merge set (G11–G12).
+type halls struct {
+	turn     int   // extra cost to bend while digging
+	corridor int   // cost to walk an existing corridor
+	noise    []int // extra cost to dig each square, for meandering; nil for none
+	detour   float64
+}
+
+// newHalls works out the costs. At the defaults (winding 0.2, merge 0.8) they
+// are v0.1's, and no random numbers are drawn, so default maps don't change.
+func newHalls(rng *rand.Rand, o Options, cells int) halls {
+	w, m := *o.Winding, *o.Merge
+	h := halls{turn: costTurn, corridor: costOpen}
+	if w < 0.2 {
+		h.turn = costTurn + int(math.Round((0.2-w)/0.2*24))
+	} else if w > 0.2 {
+		f := (w - 0.2) / 0.8
+		h.turn = int(math.Round(costTurn * (1 - f)))
+		h.noise = make([]int, cells)
+		for i := range h.noise {
+			h.noise[i] = rng.IntN(int(math.Round(f*12)) + 1)
+		}
+	}
+	if w > 0.6 {
+		h.detour = (w - 0.6) / 0.4 * 0.5
+	}
+	if m < 0.8 {
+		h.corridor = costOpen + int(math.Round((0.8-m)/0.8*6))
+	}
+	return h
+}
+
+// dig joins room a to room b. Above winding 0.6 the corridor goes by a
+// waypoint off to one side of the straight line, which makes switchbacks.
+func (d *Dungeon) dig(rng *rand.Rand, a, b Rect) {
 	ax, ay := a.Center()
 	bx, by := b.Center()
 	start, goal := ay*d.W+ax, by*d.W+bx
+	if d.halls.detour > 0 {
+		mx, my := float64(ax+bx)/2, float64(ay+by)/2
+		off := d.halls.detour * (0.5 + rng.Float64()) * math.Hypot(float64(bx-ax), float64(by-ay))
+		if rng.IntN(2) == 0 {
+			off = -off
+		}
+		// Perpendicular to a→b.
+		px, py := -float64(by-ay), float64(bx-ax)
+		if l := math.Hypot(px, py); l > 0 {
+			wx := clampInt(int(math.Round(mx+px/l*off)), 1, d.W-2)
+			wy := clampInt(int(math.Round(my+py/l*off)), 1, d.H-2)
+			if d.At(wx, wy) == Rock {
+				d.digPath(start, wy*d.W+wx)
+				d.digPath(wy*d.W+wx, goal)
+				return
+			}
+		}
+	}
+	d.digPath(start, goal)
+}
+
+// digPath digs along the cheapest path from square start to square goal,
+// turning rock into corridor and wall into door. The search tracks the
+// direction of travel and charges for turning while digging, so corridors run
+// straight with few bends rather than in staircases.
+func (d *Dungeon) digPath(start, goal int) {
 	n := len(d.Cells) * 4 // a state is a square and the direction it was entered
 	dist := make([]int, n)
 	prev := make([]int, n)
@@ -50,8 +110,13 @@ func (d *Dungeon) dig(a, b Rect) {
 			if !ok {
 				continue
 			}
-			if nd != dir && d.At(nx, ny) == Rock {
-				cost += costTurn
+			if d.At(nx, ny) == Rock {
+				if nd != dir {
+					cost += d.halls.turn
+				}
+				if d.halls.noise != nil {
+					cost += d.halls.noise[ny*d.W+nx]
+				}
 			}
 			ns := (ny*d.W+nx)*4 + nd
 			if v := cur.dist + cost; dist[ns] < 0 || v < dist[ns] {
@@ -82,6 +147,8 @@ func (d *Dungeon) cost(x, y int) (int, bool) {
 	switch d.At(x, y) {
 	case Rock:
 		return costRock, true
+	case Corridor:
+		return d.halls.corridor, true
 	case Wall:
 		if d.corner(x, y) {
 			return 0, false
@@ -106,3 +173,69 @@ func (q pq) Less(i, j int) bool { return q[i].dist < q[j].dist }
 func (q pq) Swap(i, j int)      { q[i], q[j] = q[j], q[i] }
 func (q *pq) Push(x any)        { *q = append(*q, x.(item)) }
 func (q *pq) Pop() any          { old := *q; it := old[len(old)-1]; *q = old[:len(old)-1]; return it }
+
+// addDeadEnds digs n short spurs off existing corridors into solid rock, each
+// 2 to 6 squares, never touching anything but the corridor it leaves (G12).
+// It gives up on a spur after a few tries, so a cramped map may get fewer.
+func (d *Dungeon) addDeadEnds(rng *rand.Rand, n int) {
+	var corridors []int
+	for p, c := range d.Cells {
+		if c == Corridor {
+			corridors = append(corridors, p)
+		}
+	}
+	if len(corridors) == 0 {
+		return
+	}
+	for range n {
+		for range 30 {
+			p := corridors[rng.IntN(len(corridors))]
+			s := steps[rng.IntN(4)]
+			length := 2 + rng.IntN(5)
+			if path := d.spur(p, s, length); path != nil {
+				for _, q := range path {
+					d.Cells[q] = Corridor
+				}
+				break
+			}
+		}
+	}
+}
+
+// spur returns the squares of a straight spur from p in direction s, or nil if
+// it would leave rock or touch any open square or wall on the way.
+func (d *Dungeon) spur(p int, s [2]int, length int) []int {
+	x, y := p%d.W, p/d.W
+	if d.openAround(x, y) != 2 {
+		return nil // only from a plain stretch of corridor, not a junction or an end
+	}
+	var path []int
+	for range length {
+		x, y = x+s[0], y+s[1]
+		if x <= 1 || y <= 1 || x >= d.W-2 || y >= d.H-2 || d.At(x, y) != Rock {
+			return nil
+		}
+		for _, t := range steps {
+			if t[0] == -s[0] && t[1] == -s[1] {
+				continue // the square it came from
+			}
+			if d.At(x+t[0], y+t[1]) != Rock {
+				return nil
+			}
+		}
+		path = append(path, y*d.W+x)
+	}
+	return path
+}
+
+// openAround counts the open squares (floor, corridor, door) next to x, y.
+func (d *Dungeon) openAround(x, y int) int {
+	n := 0
+	for _, s := range steps {
+		switch d.At(x+s[0], y+s[1]) {
+		case Floor, Corridor, Door:
+			n++
+		}
+	}
+	return n
+}
