@@ -148,3 +148,28 @@ func TestReadiedUsed35eMovePrompt(t *testing.T) {
 		t.Errorf("Thorin initiative after y = %s, want 12.31", gotInit)
 	}
 }
+
+// When no initiative fits just before the trigger (here Goblin 1 is tied
+// with it and sorts ahead), 3.5e :ready used says so instead of offering a
+// move that would put Thorin ahead of both.
+func TestReadiedUsed35eNoRoomNotice(t *testing.T) {
+	s := newSession(t,
+		func(e *combat.Encounter) ([]combat.Event, error) { return e.SetRuleset("3.5e") },
+		add("Thorin", combat.PC, "18", 40),
+		add("Goblin 1", combat.NPC, "12", 7),
+		add("Goblin 2", combat.NPC, "12", 7),
+		start,
+	)
+	m := sized(New(s, ""), 120, 24)
+	runCmd(m, "ready thorin when goblin 2 -- swing")
+	runCmd(m, "ready used thorin")
+	if m.chain != nil {
+		t.Fatalf("expected no move prompt, got one:\n%s", screen(m))
+	}
+	if !strings.Contains(m.msg, "no initiative fits just before Goblin 2") && !strings.Contains(m.msg, "No initiative fits just before Goblin 2") {
+		t.Errorf("msg = %q, want the no-room notice", m.msg)
+	}
+	if gotInit := combatant(t, s, "Thorin").Initiative.String(); gotInit != "18" {
+		t.Errorf("Thorin initiative = %s, want unchanged 18", gotInit)
+	}
+}

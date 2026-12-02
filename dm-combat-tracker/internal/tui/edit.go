@@ -915,6 +915,12 @@ func (m *Model) askEndTied(ties []combat.BrokenTie) overlay {
 func (m *Model) askMoveBeforeTrigger(targetID, triggerID combat.RowID, targetName, triggerName string) overlay {
 	v, ok := m.sess.Encounter().JustBefore(triggerID, targetID)
 	if !ok {
+		note := fmt.Sprintf("no initiative fits just before %s (tied, or no gap above it); move %s with i if needed", triggerName, targetName)
+		if m.msg != "" {
+			m.msg += " · " + note
+		} else {
+			m.info(strings.ToUpper(note[:1]) + note[1:])
+		}
 		return nil
 	}
 	return &choicePrompt{

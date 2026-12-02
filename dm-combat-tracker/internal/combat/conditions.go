@@ -184,7 +184,10 @@ func (e *Encounter) UseReadied(id RowID) ([]Event, error) {
 
 // JustBefore picks a clean initiative value strictly above trigger's and
 // below every row currently ahead of trigger (ignoring mover), for moving a
-// readier just before its trigger in 3.5e (RA3, D86).
+// readier just before its trigger in 3.5e (RA3, D86). It reports false when
+// no value fits: another combatant is tied with the trigger and sorts ahead
+// of it (any value above would also pass that one), or the next row up is
+// less than 0.001 above the trigger.
 func (e *Encounter) JustBefore(trigger, mover RowID) (Initiative, bool) {
 	trig, ok := e.Combatant(trigger)
 	if !ok {
@@ -194,10 +197,16 @@ func (e *Encounter) JustBefore(trigger, mover RowID) (Initiative, bool) {
 	var hi Initiative
 	hasHi := false
 	for _, r := range e.Order() {
-		if r.ID() == mover || r.ID() == trigger {
+		if r.ID() == trigger {
+			break
+		}
+		if r.ID() == mover {
 			continue
 		}
 		v := r.Initiative()
+		if v == lo && r.Combatant != nil {
+			return 0, false
+		}
 		if v > lo && (!hasHi || v < hi) {
 			hi, hasHi = v, true
 		}
@@ -208,5 +217,5 @@ func (e *Encounter) JustBefore(trigger, mover RowID) (Initiative, bool) {
 			return cand, true
 		}
 	}
-	return lo, true
+	return 0, false
 }
