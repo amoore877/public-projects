@@ -233,6 +233,12 @@ func (s *Session) Redo() (Outcome, error) {
 	}
 	out.SaveErr = s.restore(st.after)
 	s.undo = append(s.undo, st)
+	// Undo moved any bookmarks above this step onto redo before the step
+	// itself, so they now sit on top of redo: put them back after it.
+	for len(s.redo) > 0 && s.redo[len(s.redo)-1].mark != "" {
+		s.undo = append(s.undo, s.redo[len(s.redo)-1])
+		s.redo = s.redo[:len(s.redo)-1]
+	}
 	return out, nil
 }
 
