@@ -114,7 +114,22 @@ func runGenerate(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "dungen:", err)
 		return 1
 	}
-	return write(d, render.Style{Scale: scale, Depth: *out.depth}, out, stdout, stderr)
+	code = write(d, render.Style{Scale: scale, Depth: *out.depth}, out, stdout, stderr)
+	if code == 0 && *out.outPath == "" && *out.format != "json" && isTerminal(stderr) {
+		// A roll worth keeping needs no retyping (G37).
+		fmt.Fprintf(stderr, "\x1b[2mkeep it: %s -o map.json   (or edit it: dungen edit map.json and the same flags)\x1b[0m\n", d.Command(scale))
+	}
+	return code
+}
+
+// isTerminal reports whether w is a terminal; it's swapped in tests.
+var isTerminal = func(w io.Writer) bool {
+	f, ok := w.(*os.File)
+	if !ok {
+		return false
+	}
+	st, err := f.Stat()
+	return err == nil && st.Mode()&os.ModeCharDevice != 0
 }
 
 // genFlags are the flags that make a map, shared by generating and by

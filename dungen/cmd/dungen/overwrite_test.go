@@ -1,6 +1,7 @@
 package main
 
 import (
+	"io"
 	"net"
 	"net/http"
 	"os"
@@ -159,5 +160,27 @@ func TestEditMakesMissingFile(t *testing.T) {
 	}
 	if _, err := os.Stat(fresh); err != nil {
 		t.Error(err)
+	}
+}
+
+// A roll printed to a terminal ends with how to keep it; files, JSON and
+// non-terminals get no hint (G37).
+func TestSaveHint(t *testing.T) {
+	old := isTerminal
+	t.Cleanup(func() { isTerminal = old })
+	isTerminal = func(io.Writer) bool { return true }
+	_, out, e := call("--seed", "7")
+	if !strings.Contains(e, "keep it: dungen --seed 7 ") || !strings.Contains(e, " -o map.json") || strings.Contains(out, "keep it") {
+		t.Errorf("hint missing or on stdout: %q", e)
+	}
+	if _, _, e := call("--seed", "7", "--format", "json"); strings.Contains(e, "keep it") {
+		t.Error("no hint for JSON")
+	}
+	if _, _, e := call("--seed", "7", "-o", filepath.Join(t.TempDir(), "m.txt")); strings.Contains(e, "keep it") {
+		t.Error("no hint when already saved with -o")
+	}
+	isTerminal = old
+	if _, _, e := call("--seed", "7"); strings.Contains(e, "keep it") {
+		t.Error("no hint when stderr isn't a terminal")
 	}
 }
