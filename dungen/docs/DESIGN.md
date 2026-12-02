@@ -288,6 +288,7 @@ From a usability review of the CLI and both editors; each was the DM's choice.
 - **G35. A new room gets corridors.** `add-room` with a `seed` digs a corridor from the new room to its nearest room, as `reroll-room` does, unless a passage crossing its wall already gave it a door; both editors send one. Without a seed (files saved before this) it digs nothing, so old edit lists replay the same. A drawn room used to say "unreachable · no exits" until its corridors were re-rolled by hand.
 - **G36. `edit` and `serve` make a missing file.** They take the generate flags (and `--style`); with a file that doesn't exist they generate a map from them, save it, print "Made FILE: <remake line>" and open it. With a file that exists, generate flags are refused. `dungen edit new.json` used to fail, and getting from a roll to an editable file meant re-typing it with `-o`. Re-rolling the whole map from inside the editors was left out.
 - **G37. A roll says how to keep it.** Printing a map (text or SVG) to a terminal, with no `-o`, ends with a dim line on stderr: `keep it: <remake line> -o map.json`. Never on stdout, for JSON, with `-o`, or when stderr isn't a terminal, so pipes and scripts see nothing new.
+- **G38. The web map zooms.** −, Fit and + (or `-`, `0`, `+`) scale the map from fitting the width up to 8×, keeping the middle of the view in place; it scrolls when bigger. At 200×100 a square was about 5 px, too small to paint one door.
 
 ## Build order
 

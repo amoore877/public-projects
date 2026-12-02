@@ -206,6 +206,8 @@ line. Generate flags with a file that already exists are refused.
   outside one). Drag a way to move it; delete one from the list with ×.
 - Undo and redo work as buttons or with ⌘Z and ⇧⌘Z. A paint stroke undoes in
   one step.
+- Zoom with the −, Fit and + buttons, or `-`, `0` and `+`; the map scrolls
+  when it's bigger than the window.
 - Export the map as text or SVG.
 
 `--port N` picks the port (default 8077).

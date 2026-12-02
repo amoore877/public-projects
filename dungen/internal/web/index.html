@@ -52,7 +52,9 @@ button.on { background: var(--accent); border-color: var(--accent); color: #fff;
 .swatch i { width: 14px; height: 14px; border-radius: 3px; border: 1px solid #0006; display: inline-block; }
 main { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 400px; min-height: 0; }
 #map { overflow: auto; padding: 16px; touch-action: none; }
-#map svg { width: 100%; height: auto; display: block; border-radius: 4px; user-select: none; }
+#map svg { width: 100%; max-width: none; height: auto; display: block; border-radius: 4px; user-select: none; }
+.zoom { display: inline-flex; }
+.zoom button { min-width: 2.2em; }
 #map.select svg { cursor: pointer; }
 #map.paint svg, #map.room svg, #map.area svg, #map.way svg { cursor: crosshair; }
 aside { border-left: 1px solid var(--line); background: var(--panel); overflow: auto; padding: 12px 16px 24px; }
@@ -91,6 +93,7 @@ ul.lines button { font-size: 11px; padding: 0 6px; }
     <span id="status">Loading…</span>
     <button id="undo" title="Undo (⌘Z)" disabled>Undo</button>
     <button id="redo" title="Redo (⇧⌘Z)" disabled>Redo</button>
+    <span class="zoom"><button id="zout" title="Zoom out (−)">−</button><button id="zfit" title="Fit the map (0)">Fit</button><button id="zin" title="Zoom in (+)">+</button></span>
     <a class="btn" href="/export.txt">Export text</a>
     <a class="btn" href="/export.svg">Export SVG</a>
   </div>
@@ -137,6 +140,7 @@ const HINTS = {
 };
 let state = null, selected = 0, tool = "select", cell = "corridor", wayKind = "stairs-down";
 let drag = null;
+let zoom = 1; // 1 fits the map to the width; more scrolls (G38)
 let padA = null; // first pad of a teleport pair, waiting for the second (G34)
 const $ = (id) => document.getElementById(id);
 const seed = () => Math.floor(Math.random() * 2 ** 32);
@@ -184,6 +188,7 @@ function show(st) {
   $("undo").disabled = !st.canUndo;
   $("redo").disabled = !st.canRedo;
   $("map").innerHTML = st.svg;
+  applyZoom();
   $("cmd").textContent = st.command;
   showWays(st);
   lines("net", st.network);
@@ -291,6 +296,23 @@ function select(num, focus) {
 }
 
 function svg() { return $("map").querySelector("svg"); }
+
+function applyZoom() {
+  const s = svg();
+  if (s) s.style.width = zoom * 100 + "%";
+  $("zfit").textContent = zoom === 1 ? "Fit" : Math.round(zoom * 100) + "%";
+}
+
+// setZoom keeps the middle of the view in place as the map grows or shrinks.
+function setZoom(z) {
+  const m = $("map");
+  const cx = (m.scrollLeft + m.clientWidth / 2) / m.scrollWidth;
+  const cy = (m.scrollTop + m.clientHeight / 2) / m.scrollHeight;
+  zoom = Math.min(8, Math.max(1, Math.round(z * 4) / 4));
+  applyZoom();
+  m.scrollLeft = cx * m.scrollWidth - m.clientWidth / 2;
+  m.scrollTop = cy * m.scrollHeight - m.clientHeight / 2;
+}
 
 function overlay(id, x, y, w, h, attrs) {
   const s = svg();
@@ -483,6 +505,9 @@ function setTool(t) {
 
 document.querySelectorAll("#toolbtns button").forEach((b) => b.addEventListener("click", () => setTool(b.dataset.tool)));
 $("undo").addEventListener("click", () => call("/api/undo"));
+$("zin").addEventListener("click", () => setZoom(zoom * 1.5));
+$("zout").addEventListener("click", () => setZoom(zoom / 1.5));
+$("zfit").addEventListener("click", () => setZoom(1));
 $("redo").addEventListener("click", () => call("/api/redo"));
 document.addEventListener("keydown", (e) => {
   if (/^(TEXTAREA|INPUT|SELECT)$/.test(e.target.tagName)) return;
@@ -496,6 +521,9 @@ document.addEventListener("keydown", (e) => {
   }
   // The terminal editor's letters (G33): a adds a room, R re-rolls an area,
   // r re-rolls the selected room's corridors, x deletes it, 1–9 pick a brush.
+  if (e.key === "+" || e.key === "=") { setZoom(zoom * 1.5); return; }
+  if (e.key === "-") { setZoom(zoom / 1.5); return; }
+  if (e.key === "0") { setZoom(1); return; }
   if (e.key === "R") { setTool("area"); return; }
   if (k === "r" && selected && !(state && state.saffron)) { edit({ op: "reroll-room", room: selected, seed: seed() }); return; }
   if (k === "x" && selected) { deleteRoom(selected); return; }
