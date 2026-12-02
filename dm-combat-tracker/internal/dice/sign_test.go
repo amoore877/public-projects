@@ -1,6 +1,9 @@
 package dice
 
-import "testing"
+import (
+	"slices"
+	"testing"
+)
 
 func evalFixed(t *testing.T, src string, faces ...[]int) Result {
 	t.Helper()
@@ -47,6 +50,38 @@ func TestMinusAfterNamedPartNegatesOneTerm(t *testing.T) {
 		// The normalized form parses back to the same value.
 		if again := evalFixed(t, r.Expr.String(), c.faces...); again.Total != c.total {
 			t.Errorf("%q reparsed from %q totals %d, want %d", c.src, r.Expr.String(), again.Total, c.total)
+		}
+	}
+}
+
+// A named part after " - " is that type's damage with the minus applied,
+// stopping at 0 in an amount (D52); it is never added as a positive.
+func TestMinusNamedPartInAmount(t *testing.T) {
+	cases := []struct {
+		src    string
+		faces  [][]int
+		total  int
+		amount int
+		parts  []int
+	}{
+		{"10 fire - 3 cold", nil, 7, 10, []int{10, 0}},
+		{"10 fire - 3 cold*2", nil, 4, 10, []int{10, 0}},
+		// The name covers the whole part, so cold is -2+1d6.
+		{"2d6 fire - 2 + 1d6 cold", [][]int{{3, 3}, {5}}, 9, 9, []int{6, 3}},
+		{"2d6 fire - 2 + 1d6 cold/2", [][]int{{3, 3}, {5}}, 7, 7, []int{6, 1}},
+		{"2d6 fire - 2 + 1d6 cold", [][]int{{3, 3}, {1}}, 5, 6, []int{6, 0}},
+		// An unnamed part after " - " still takes from the total.
+		{"10 fire - 4", nil, 6, 6, []int{10, -4}},
+		{"10 fire - (1d4-5)", [][]int{{2}}, 13, 10, []int{10, 0}},
+	}
+	for _, c := range cases {
+		r := evalFixed(t, c.src, c.faces...)
+		if r.Total != c.total {
+			t.Errorf("%q total = %d, want %d", c.src, r.Total, c.total)
+		}
+		got, parts, err := r.Amount(nil)
+		if err != nil || got != c.amount || !slices.Equal(parts, c.parts) {
+			t.Errorf("%q amount = %d %v, %v; want %d %v", c.src, got, parts, err, c.amount, c.parts)
 		}
 	}
 }

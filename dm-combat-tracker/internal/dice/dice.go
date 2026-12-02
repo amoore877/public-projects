@@ -308,11 +308,11 @@ func (r Result) evalTotal() int {
 	cur := 0
 	total := 0
 	for _, p := range r.Expr.Parts {
-		v := evalNode(p.Sum, r.Faces, &cur, false)
+		v := p.Sign * evalNode(p.Sum, r.Faces, &cur, false)
 		for _, m := range p.Mods {
 			v = m.apply(v)
 		}
-		total += p.Sign * v
+		total += v
 	}
 	return total
 }
@@ -322,11 +322,11 @@ func (r Result) PartTotals() []int {
 	cur := 0
 	out := make([]int, len(r.Expr.Parts))
 	for i, p := range r.Expr.Parts {
-		v := evalNode(p.Sum, r.Faces, &cur, false)
+		v := p.Sign * evalNode(p.Sum, r.Faces, &cur, false)
 		for _, m := range p.Mods {
 			v = m.apply(v)
 		}
-		out[i] = p.Sign * v
+		out[i] = v
 	}
 	return out
 }
@@ -342,16 +342,18 @@ func (r Result) Amount(mods []TargetMod) (int, []int, error) {
 	parts := make([]int, len(r.Expr.Parts))
 	for i, p := range r.Expr.Parts {
 		v := evalNode(p.Sum, r.Faces, &cur, true)
-		if p.Name != "" || p.Sign >= 0 {
-			v = max(0, v)
+		if p.Sign < 0 && p.Name == "" {
+			// An unnamed part after " - " adjusts the total as typed
+			// ("- 4" takes 4, "- 1d4 + 2" may add); it has no modifiers of
+			// its own, and bracket groups inside it already stop at 0.
+			parts[i] = -v
+			continue
 		}
+		// A named part is its own damage type: it stops at 0 (D52), so one
+		// subtracted with " - " can't take from another type.
+		v = max(0, p.Sign*v)
 		for _, m := range p.Mods {
 			v = max(0, m.apply(v))
-		}
-		if p.Sign < 0 && p.Name == "" {
-			v = -v
-		} else {
-			v = max(0, v)
 		}
 		parts[i] = v
 	}
