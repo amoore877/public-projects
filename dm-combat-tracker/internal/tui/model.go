@@ -181,13 +181,13 @@ func (m *Model) handleKey(key string) tea.Cmd {
 	case "T":
 		m.open(m.promptTargets())
 	case "d", "h", "t", "D", "M":
-		m.open(m.promptHP(key))
+		m.open(m.forCombatant(key, func(m *Model) overlay { return m.promptHP(key) }))
 	case "P":
-		m.open(m.promptResource())
+		m.open(m.forCombatant(key, (*Model).promptResource))
 	case "c":
-		m.open(m.promptAddCondition())
+		m.open(m.forCombatant(key, (*Model).promptAddCondition))
 	case "C":
-		m.open(m.promptRemoveCondition())
+		m.open(m.forCombatant(key, (*Model).promptRemoveCondition))
 	case "i":
 		m.open(m.promptInitiative())
 	case "I":

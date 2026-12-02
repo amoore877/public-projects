@@ -97,6 +97,7 @@ Each entry is a decision made during planning, with what it rules out.
 | D87 | **The morale cue fires once per group per fight**, when half or more of a group (rows sharing a base name, 2 or more members) are down, dead or removed (removed after Start; a removal during Setup is a prep fix and drops the member from the group). It's logged. `:morale off` turns it off for the fight. | It marks a moment the DM wants in the recap. Rejected: a ruleset field (built-in names can't be overridden, D38). |
 | D88 | **Bookmarks are labelled entries on the undo stack; `:back` undoes to the latest bookmark as one batch.** They live in memory (D43) but the log keeps a heading. | Rewinding to "before the fireball" becomes one command, and redo still steps forward one change at a time. |
 | D89 | **Value prompts (`i`, `M`, `R`) open empty, with the current value in the label; ⏎ alone keeps it.** Settled 2026-12-01 after a usability scan. | A prefilled field with the cursor at the end turned `i 15` on an 18 into 1815, at the table, on every Delay. Rejected: the first key replacing a selected prefill (a mode the line editor doesn't have elsewhere). |
+| D90 | **A combatant-only hotkey (`d h t D M P c C`) on an effect row asks "… who?" with the `/` matcher, then opens its usual prompt for the chosen row.** Settled 2026-12-01. | On a lair turn the selection sits on the effect, and the old warning let the typed amount run as hotkeys (`u` undid, `n` passed turns). Rejected: a blocking notice (still needs cancel, move, retry); keeping selection off effects. |
 
 ## Layout
 

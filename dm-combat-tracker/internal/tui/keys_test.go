@@ -202,16 +202,17 @@ func TestTableNavigationKeys(t *testing.T) {
 	if name() != "Thorin" {
 		t.Errorf("home: %s", name())
 	}
-	// On an effect row the hints change, and combatant-only keys explain why.
+	// On an effect row the hints change, and combatant-only keys ask who (D90).
 	press(m, "G")
 	if got := screen(m); !strings.Contains(got, "x end early") {
 		t.Errorf("effect-row hints:\n%s", got)
 	}
 	for _, k := range []string{"d", "c", "C"} {
 		press(m, k)
-		if m.overlay != nil || m.msg != "Select a combatant row" {
-			t.Errorf("%s on an effect row: overlay %T, msg %q", k, m.overlay, m.msg)
+		if _, ok := m.overlay.(*pickPrompt); !ok {
+			t.Errorf("%s on an effect row: overlay %T, want the picker", k, m.overlay)
 		}
+		press(m, "esc")
 	}
 	// With nothing in the table, row keys say so instead of opening a prompt.
 	empty := New(newSession(t), "")

@@ -182,6 +182,7 @@ The effect gets its own `◆` row, right after its source's turn, as a reminder 
 
 - `T` on the effect row changes its targets as creatures move in or out.
 - `x` on the effect row ends it early (dispelled, concentration broken), with an optional reason for the log.
+- Combatant keys (`d`, `h`, `t`, `c`, …) pressed on an effect row ask who first: type part of a name, ⏎.
 - Removing a creature that is the source of effects asks whether to keep them or end them.
 - Type `conc` after the duration (`10 conc`, or `:fx Spirit Guardians 10 conc from mira`) for a **concentration** effect. The source shows `Conc: Spirit Guardians`, and when the source drops, is removed, gets a condition that breaks concentration (5e: Incapacitated, Paralyzed, Petrified, Stunned, Unconscious) or starts another concentration effect, the status line asks `Mira is down · end Spirit Guardians? [y/n]`. Nothing ends unless you say `y`. `src` instead of `conc` only ties the effect to its source being in the fight. A ruleset file can list its own breakers under `"breaksConcentration"`, by condition or health-state name.
 

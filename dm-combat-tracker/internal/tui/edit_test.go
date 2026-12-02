@@ -107,11 +107,23 @@ func TestEditingNeedsACombatant(t *testing.T) {
 	s := newSession(t, fight()...)
 	m := New(s, "")
 	selectRow(t, m, "Spirit Guardians")
-	for _, k := range []string{"d", "h", "t", "c", "C"} {
+	// On an effect row each combatant hotkey asks who (D90); esc backs out
+	// with the selection where it was.
+	for _, k := range []string{"d", "h", "t", "c", "C", "M"} {
 		press(m, k)
-		if m.overlay != nil || m.level != levelWarn || !strings.Contains(m.msg, "Select a combatant") {
-			t.Errorf("%s on an effect row: overlay %v msg %q", k, m.overlay, m.msg)
+		if _, ok := m.overlay.(*pickPrompt); !ok || !strings.Contains(screen(m), pickVerbs[k]) {
+			t.Errorf("%s on an effect row: overlay %T, want the %q picker", k, m.overlay, pickVerbs[k])
 		}
+		press(m, "esc")
+		if r, _ := s.Encounter().Row(m.Selected()); m.overlay != nil || r.Name() != "Spirit Guardians" {
+			t.Errorf("%s: esc left overlay %v, selection %s", k, m.overlay, r.Name())
+		}
+	}
+	// With no combatants at all it still just warns.
+	empty := New(newSession(t), "")
+	press(empty, "d")
+	if empty.overlay != nil || empty.level != levelWarn {
+		t.Errorf("d with no combatants: overlay %v msg %q", empty.overlay, empty.msg)
 	}
 }
 
@@ -626,12 +638,13 @@ func TestResourcesUI(t *testing.T) {
 	}
 	press(m, "esc")
 
-	// Pressing P on an effect row warns.
+	// Pressing P on an effect row asks whose resources (D90).
 	selectRow(t, m, "Spirit Guardians")
 	press(m, "P")
-	if m.overlay != nil || !strings.Contains(m.msg, "Select a combatant row") {
-		t.Errorf("P on effect row: overlay=%v msg=%q", m.overlay, m.msg)
+	if _, ok := m.overlay.(*pickPrompt); !ok || !strings.Contains(screen(m), "Resources for who?") {
+		t.Errorf("P on effect row: overlay=%T", m.overlay)
 	}
+	press(m, "esc")
 }
 
 func TestTimersUI(t *testing.T) {
