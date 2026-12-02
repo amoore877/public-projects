@@ -23,6 +23,9 @@ type targetPicker struct {
 	checked map[combat.RowID]bool
 	back    combat.RowID // the selection to put back if the picker is cancelled
 	done    func(m *Model, targets []combat.RowID) overlay
+	// prev and cancelMsg: esc steps back to prev, ctrl+c closes (D94).
+	prev      overlay
+	cancelMsg string
 }
 
 func newTargetPicker(m *Model, title string, initial []combat.RowID, done func(*Model, []combat.RowID) overlay) *targetPicker {
@@ -38,6 +41,12 @@ func (p *targetPicker) update(m *Model, k tea.KeyPressMsg) overlay {
 	case "esc", "ctrl+c":
 		m.selected = p.back
 		m.syncSelection()
+		if k.String() == "esc" && p.prev != nil {
+			return p.prev // the previous step of the flow (D94)
+		}
+		if p.cancelMsg != "" {
+			m.info(p.cancelMsg)
+		}
 		return nil
 	case "up", "k":
 		m.move(-1)
@@ -165,7 +174,9 @@ func (m *Model) promptNewEffect() overlay {
 			}
 			spec.Rounds, spec.EndOfTurn = &n, eot
 		}
-		return newTargetPicker(m, who()+" · pick targets", nil, finish), nil
+		tp := newTargetPicker(m, who()+" · pick targets", nil, finish)
+		tp.prev, tp.cancelMsg = dur, "Effect cancelled"
+		return tp, nil
 	}
 
 	initStep := &inputPrompt{help: "no source, so it needs its own place in the order (lair actions: 20)"}
@@ -176,21 +187,34 @@ func (m *Model) promptNewEffect() overlay {
 		}
 		spec.Initiative = &v
 		dur.label = who() + " · duration:"
+		dur.back = initStep
 		return dur, nil
 	}
 
+	name := &inputPrompt{label: "New effect · name:", help: "e.g. Spirit Guardians, Wall of Fire", cancelMsg: "Effect cancelled"}
+	var askSource overlay // the source question, when there was one
+	prev := func() overlay {
+		if askSource != nil {
+			return askSource
+		}
+		return name
+	}
 	noSource := func(m *Model) overlay {
 		spec.SourceID, source = 0, ""
+		spec.Initiative = nil
 		initStep.label = who() + " · initiative:"
+		initStep.back = prev()
 		return initStep
 	}
 	withSource := func(m *Model) overlay {
 		spec.SourceID, source = suggested.ID, suggested.Name
+		spec.Initiative = nil
 		dur.label = who() + " · duration:"
+		dur.back = prev()
 		return dur
 	}
+	initStep.cancelMsg, dur.cancelMsg = "Effect cancelled", "Effect cancelled"
 
-	name := &inputPrompt{label: "New effect · name:", help: "e.g. Spirit Guardians, Wall of Fire"}
 	name.submit = func(m *Model, text string) (overlay, error) {
 		spec.Name = strings.TrimSpace(text)
 		if spec.Name == "" {
@@ -199,14 +223,17 @@ func (m *Model) promptNewEffect() overlay {
 		if suggested == nil {
 			return noSource(m), nil
 		}
-		return &choicePrompt{
-			question: spec.Name + " · source?",
-			enter:    "s",
+		askSource = &choicePrompt{
+			question:  spec.Name + " · source?",
+			enter:     "s",
+			back:      name,
+			cancelMsg: "Effect cancelled",
 			choices: []choice{
 				{key: "s", label: suggested.Name + ", right after their turn", run: withSource},
 				{key: "n", label: "none (lair / environment)", run: noSource},
 			},
-		}, nil
+		}
+		return askSource, nil
 	}
 	return name
 }

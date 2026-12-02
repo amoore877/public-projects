@@ -735,7 +735,7 @@ func (m *Model) promptAdd() overlay {
 		return nil
 	}
 
-	kind := &choicePrompt{enter: "n", choices: []choice{
+	kind := &choicePrompt{enter: "n", cancelMsg: "Add cancelled", choices: []choice{
 		{key: "n", label: "NPC", run: func(m *Model) overlay { return finish(m, combat.NPC) }},
 		{key: "p", label: "PC", run: func(m *Model) overlay { return finish(m, combat.PC) }},
 	}}
@@ -748,6 +748,7 @@ func (m *Model) promptAdd() overlay {
 		}
 		maxHP, hp, temp = mx, cur, tmp
 		kind.question = "Add " + who + " · kind?"
+		kind.back = hpStep
 		return kind, nil
 	}
 
@@ -759,10 +760,14 @@ func (m *Model) promptAdd() overlay {
 			return initStep, err
 		}
 		hpStep.label = "Add " + who + " · HP:"
+		hpStep.back = initStep
 		return hpStep, nil
 	}
 
-	nameStep := &inputPrompt{label: "Add — name:", help: "Goblin x4 adds a numbered group"}
+	// esc steps back a prompt with its text kept; ctrl+c, or esc on the
+	// name, closes and says so (D94).
+	hpStep.cancelMsg, initStep.cancelMsg = "Add cancelled", "Add cancelled"
+	nameStep := &inputPrompt{label: "Add — name:", help: "Goblin x4 adds a numbered group", cancelMsg: "Add cancelled"}
 	nameStep.submit = func(m *Model, text string) (overlay, error) {
 		text = strings.TrimSpace(text)
 		name, count = text, 0
@@ -784,6 +789,7 @@ func (m *Model) promptAdd() overlay {
 			initStep.help = "decimals break ties (e.g. 15.2), or dice (e.g. d20+2)"
 		}
 		initStep.label = "Add " + who + " · initiative:"
+		initStep.back = nameStep
 		return initStep, nil
 	}
 	return nameStep

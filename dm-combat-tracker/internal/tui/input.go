@@ -130,6 +130,11 @@ type inputPrompt struct {
 	submit func(m *Model, text string) (overlay, error)
 	// onCancel, if set, runs when esc or ctrl+c closes the prompt.
 	onCancel func(m *Model)
+	// back, if set, is the previous step of a flow: esc returns to it with
+	// its text kept, and ctrl+c closes the whole flow (D94).
+	back overlay
+	// cancelMsg, if set, is shown when the flow closes without finishing.
+	cancelMsg string
 
 	// history, if set, is browsed with up/down (the command bar).
 	history *[]string
@@ -143,8 +148,15 @@ type inputPrompt struct {
 func (p *inputPrompt) update(m *Model, k tea.KeyPressMsg) overlay {
 	switch k.String() {
 	case "esc", "ctrl+c":
+		if k.String() == "esc" && p.back != nil {
+			p.err = ""
+			return p.back
+		}
 		if p.onCancel != nil {
 			p.onCancel(m)
+		}
+		if p.cancelMsg != "" {
+			m.info(p.cancelMsg)
 		}
 		return nil
 	case "enter":
@@ -241,11 +253,20 @@ type choicePrompt struct {
 	choices  []choice
 	// enter, if set, is the key that enter stands for.
 	enter string
+	// back and cancelMsg work as for inputPrompt (D94).
+	back      overlay
+	cancelMsg string
 }
 
 func (c *choicePrompt) update(m *Model, k tea.KeyPressMsg) overlay {
 	key := k.String()
+	if key == "esc" && c.back != nil {
+		return c.back
+	}
 	if key == "esc" || key == "ctrl+c" {
+		if c.cancelMsg != "" {
+			m.info(c.cancelMsg)
+		}
 		return nil
 	}
 	if key == "enter" && c.enter != "" {

@@ -108,9 +108,14 @@ func TestNewEffectWithoutSource(t *testing.T) {
 	if !strings.Contains(screen(m), "Fog Cloud · initiative:") {
 		t.Errorf("from an effect row the source should be none:\n%s", screen(m))
 	}
+	// esc steps back to the name with it kept (D94); esc there closes.
 	press(m, "esc")
-	if m.overlay != nil || len(s.Encounter().Effects) != 1 {
-		t.Error("esc should cancel without adding")
+	if got := promptText(t, m); got != "Fog Cloud" {
+		t.Fatalf("esc should step back to the name, got %q:\n%s", got, screen(m))
+	}
+	press(m, "esc")
+	if m.overlay != nil || len(s.Encounter().Effects) != 1 || !strings.Contains(m.msg, "Effect cancelled") {
+		t.Errorf("esc on the name should cancel without adding: msg %q", m.msg)
 	}
 }
 

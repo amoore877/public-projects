@@ -258,7 +258,7 @@ Keys act on the selected row (highlighted), which can differ from the row whose 
 | `S` / `E` | Start / end combat |
 | `q` | Quit (asks first when there is undo history) |
 
-In a prompt, `enter` accepts, `esc` cancels, `tab` completes, and the usual line-editing keys work (`ctrl+a/e/u/k/w`, arrows, paste).
+In a prompt, `enter` accepts, `esc` cancels (in a step-by-step flow like `a` or `e`, it steps back one prompt with what you typed kept; `ctrl+c` cancels the whole flow), `tab` completes, and the usual line-editing keys work (`ctrl+a/e/u/k/w`, arrows, paste).
 
 ## The combat log
 
