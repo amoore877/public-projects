@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"os"
 	"strconv"
+	"strings"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -47,6 +48,7 @@ type output struct {
 	format  *string
 	depth   *bool
 	outPath *string
+	force   *bool
 }
 
 func outputFlags(fs *flag.FlagSet) output {
@@ -54,6 +56,7 @@ func outputFlags(fs *flag.FlagSet) output {
 		format:  fs.String("format", "text", "text, svg or json"),
 		depth:   fs.Bool("depth", false, "show each room's depth from the entrance in the key"),
 		outPath: fs.String("o", "", "write to this file instead of standard output"),
+		force:   fs.Bool("force", false, "let -o replace a map that has notes or edits"),
 	}
 }
 
@@ -225,12 +228,60 @@ func write(d *dungeon.Dungeon, st render.Style, out output, stdout, stderr io.Wr
 		stdout.Write(data)
 		return 0
 	}
+	if !*out.force {
+		if why := editedMap(*out.outPath); why != "" {
+			fmt.Fprintf(stderr, "dungen: %s has %s; --force replaces it\n", *out.outPath, why)
+			return 1
+		}
+	}
 	if err := os.WriteFile(*out.outPath, data, 0o644); err != nil {
 		fmt.Fprintln(stderr, "dungen:", err)
 		return 1
 	}
 	fmt.Fprintf(stderr, "%s → %s\n", render.Header(d), *out.outPath)
 	return 0
+}
+
+// editedMap describes the notes and edits in the dungen map at path ("3
+// notes and 5 edits"), or returns "" when there is no such file, it isn't a
+// map, or the map has neither: re-running a remake line with -o must not
+// silently drop work done in an editor (G30).
+func editedMap(path string) string {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return ""
+	}
+	d, _, err := dungeon.Load(data)
+	if err != nil {
+		return ""
+	}
+	notes := 0
+	for _, r := range d.Rooms {
+		if r.Note != "" {
+			notes++
+		}
+	}
+	var parts []string
+	if notes > 0 {
+		parts = append(parts, plural(notes, "note"))
+	}
+	edits := 0
+	for _, e := range d.Edits {
+		if e.Op != "note" { // notes are counted above
+			edits++
+		}
+	}
+	if edits > 0 {
+		parts = append(parts, plural(edits, "edit"))
+	}
+	return strings.Join(parts, " and ")
+}
+
+func plural(n int, one string) string {
+	if n == 1 {
+		return "1 " + one
+	}
+	return fmt.Sprintf("%d %ss", n, one)
 }
 
 // serveHTTP is swapped in tests.

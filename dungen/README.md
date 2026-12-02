@@ -8,6 +8,7 @@ The same seed and options always give the same map.
 go run ./cmd/dungen --seed 1977 --width 80 --height 36 --rooms 12
 go run ./cmd/dungen --seed 1977 --format svg -o crypt.svg
 go run ./cmd/dungen --seed 1977 --format json -o crypt.json   # save, add notes, then:
+# (-o won't replace a map that has notes or edits; add --force to)
 go run ./cmd/dungen render --format svg -o crypt.svg crypt.json
 ```
 

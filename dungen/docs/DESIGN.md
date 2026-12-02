@@ -276,6 +276,12 @@ The editor comes in two forms over one shared core (G20): a local web page first
     - **Seeds.** Re-rolls take a fresh random seed, recorded in the edit list, as in the web editor.
     - **Checks.** Model tests send keys and read the screen with colours stripped (99% coverage). A run in a real pseudo-terminal drew a room, gave it a door and a corridor, then added stairs and a note. It also re-rolled and undid, and exported an SVG. `dungen render` of the file then showed the new room at depth 2.
 
+### Usability pass, settled and built 2026-12-02
+
+From a usability review of the CLI and both editors; each was the DM's choice.
+
+- **G30. `-o` protects edited maps.** `-o` refuses to replace an existing dungen map that has notes or edits ("m.json has 2 notes and 1 edit; --force replaces it"); `--force` replaces it. Other files, and maps with neither, are replaced as before. Re-running a remake line was the natural way to "save" and silently threw editor work away.
+
 ## Build order
 
 | Milestone | Covers | Notes |
