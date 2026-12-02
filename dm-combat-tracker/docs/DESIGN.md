@@ -102,6 +102,7 @@ Each entry is a decision made during planning, with what it rules out.
 | D92 | **`q` asks before quitting when there is undo history; `ctrl+c` cancels prompts and never quits.** Settled 2026-12-01. | The fight is autosaved, but undo history is in memory only (D43), and one stray key lost it; a second `ctrl+c` after cancelling a prompt quit at once. Rejected: always confirming (needless with nothing to lose), a double-press `q`. |
 | D93 | **The `c` prompt reads `:cond`'s tail in one line: `NAME [ROUNDS|Ne] [by WHO] [-- NOTE]`.** It asks only whose turn a timed condition counts on, and only with no `by` and the turn holder not the bearer. Settled 2026-12-01. | Plain Prone took three ⏎; the separate duration and note prompts were the slowest common action at the table. One grammar for the key and the command. Rejected: keeping the steps and letting a blank duration skip the note. |
 | D94 | **In a multi-step flow (`a`, `e`), `esc` steps back one prompt with its text kept; on the first prompt, or with `ctrl+c` anywhere, the flow closes and the status line says it was cancelled.** Settled 2026-12-01. | A slip on the last step of `a Orc x2 ⏎ 10 ⏎ 15 ⏎` threw everything away with no message. Rejected: only adding the message. |
+| D95 | **`space` no longer passes the turn; only `n` does. On the table `space` says "n passes the turn".** Settled 2026-12-01. | `space` toggles targets in the picker, so one press too many after closing it passed the turn. Rejected: ignoring keys for a moment after a picker closes. |
 
 ## Layout
 

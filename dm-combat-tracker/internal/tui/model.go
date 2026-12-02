@@ -171,7 +171,11 @@ func (m *Model) handleKey(key string) tea.Cmd {
 		m.moveTo(len(m.sess.Encounter().Order()) - 1)
 	case "/":
 		m.open(m.promptJump())
-	case "n", "space":
+	case "space":
+		// space ticks targets in the picker; on the table it no longer
+		// passes the turn, so a doubled space can't (D95).
+		m.info("n passes the turn")
+	case "n":
 		m.turnOp(func(e *combat.Encounter) ([]combat.Event, error) { return e.Next() })
 	case "p":
 		m.turnOp(func(e *combat.Encounter) ([]combat.Event, error) { return e.Previous() })

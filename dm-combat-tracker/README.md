@@ -70,7 +70,7 @@ If the state file can't be read (it's corrupt, or from a newer version of `dmct`
 
 1. **Add combatants** in Setup with `a`: a name, an initiative, HP, and PC or NPC. `Goblin x4` adds `Goblin 1` … `Goblin 4`.
 2. **Start** with `S`. The log gets a "Combat started" line listing the turn order.
-3. **Play.** `n` (or `space`) passes the turn; the selection follows the turn holder. Select another row with `↑↓` / `jk` to act on it: `d` damage, `h` heal, `c` add a condition, `e` start an effect, and so on.
+3. **Play.** `n` passes the turn; the selection follows the turn holder. Select another row with `↑↓` / `jk` to act on it: `d` damage, `h` heal, `c` add a condition, `e` start an effect, and so on.
 4. **Note things down** with `l` as they happen. Notes are marked 📝 in the log so they stand out when you write the recap.
 5. **End** with `E`. The state file is archived and a new fight begins in Setup. If there are PCs in the fight, `E` lets you choose `k` to carry them over (keeping their HP, temp HP, nonlethal damage, notes, and indefinite conditions with initiative reset to 0, while dropping NPCs, timed conditions, and effects) or `c` to start empty.
 
@@ -232,7 +232,7 @@ Keys act on the selected row (highlighted), which can differ from the row whose 
 
 | Key | Action |
 |---|---|
-| `n` / `space` | Next turn |
+| `n` | Next turn |
 | `p` | Previous turn |
 | `↑↓` / `j k` | Move the selection |
 | `g` / `G` | First / last row |

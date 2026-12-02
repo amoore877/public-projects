@@ -738,7 +738,7 @@ func TestHelpAndTerminalSizes(t *testing.T) {
 	a.do(":add Bandit Captain 9 65 -- has the key"+enter, "has the key")
 	a.do(":cond band restrained 2"+enter, "Restrained (2)")
 
-	a.do("?", " Help", "n / space", "r          roll dice", "lines 1–22 of")
+	a.do("?", " Help", "n          next turn", "r          roll dice", "lines 1–22 of")
 	a.do("jjjjjjj", "q          quit", ":add NAME [xN] INIT [each] HP [pc|npc] [-- NOTE]")
 	a.do("G", ":next  :prev  :start  :endcombat", ":undo  :redo", ":roll [DICE]")
 	a.do("x", "Setup ─ press S to start combat") // any other key closes help without acting

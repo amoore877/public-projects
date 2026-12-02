@@ -273,9 +273,13 @@ func TestStartNextPrevious(t *testing.T) {
 	if enc.Current != idOf(t, s, "Goblin") || m.Selected() != enc.Current {
 		t.Errorf("next: current %d selected %d", enc.Current, m.Selected())
 	}
-	press(m, "space")
+	press(m, "space") // no longer a turn key (D95)
+	if enc.Round != 1 || !strings.Contains(m.msg, "n passes the turn") {
+		t.Errorf("space on the table: round %d msg %q", enc.Round, m.msg)
+	}
+	press(m, "n")
 	if enc.Round != 2 || enc.Current != idOf(t, s, "Thorin") {
-		t.Errorf("space should wrap to round 2, got round %d current %d", enc.Round, enc.Current)
+		t.Errorf("n should wrap to round 2, got round %d current %d", enc.Round, enc.Current)
 	}
 
 	press(m, "p", "p")

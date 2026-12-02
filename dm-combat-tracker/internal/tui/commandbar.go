@@ -189,7 +189,7 @@ func (m *Model) runCommand(cmd command.Command, p *inputPrompt) (overlay, error)
 // --- help -------------------------------------------------------------------
 
 var keyHelp = [][2]string{
-	{"n / space", "next turn"},
+	{"n", "next turn"},
 	{"p", "previous turn (restores durations, not other edits)"},
 	{"↑↓ / j k", "move the selection"},
 	{"g / G", "first / last row"},

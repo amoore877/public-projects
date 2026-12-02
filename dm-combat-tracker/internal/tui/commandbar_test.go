@@ -143,7 +143,7 @@ func TestHelp(t *testing.T) {
 	m := sized(New(newSession(t, fight()...), ""), 80, 24)
 	press(m, "?")
 	got := screen(m)
-	if !strings.Contains(got, " Help") || !strings.Contains(got, "n / space") || !strings.Contains(got, "scroll · lines 1–22 of") {
+	if !strings.Contains(got, " Help") || !strings.Contains(got, "n          next turn") || !strings.Contains(got, "scroll · lines 1–22 of") {
 		t.Fatalf("help screen:\n%s", got)
 	}
 	for i, line := range strings.Split(got, "\n") {
@@ -163,7 +163,7 @@ func TestHelp(t *testing.T) {
 		t.Error("a key that closes help shouldn't also run")
 	}
 	// Every hotkey handled by the model is in the help.
-	for _, k := range []string{"n", "space", "p", "j", "k", "g", "G", "/", "a", "x", "d", "h", "t", "D", "M", "P", "c", "C", "e", "T", "i", "I", "N", "R", "l", "A", "u", "U", "r", ":", "S", "E", "?", "q"} {
+	for _, k := range []string{"n", "p", "j", "k", "g", "G", "/", "a", "x", "d", "h", "t", "D", "M", "P", "c", "C", "e", "T", "i", "I", "N", "R", "l", "A", "u", "U", "r", ":", "S", "E", "?", "q"} {
 		found := false
 		for _, h := range keyHelp {
 			for _, grp := range strings.Split(h[0], " / ") {
