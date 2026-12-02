@@ -399,11 +399,21 @@ func (m *Model) export(k string) {
 		return
 	}
 	path := strings.TrimSuffix(m.s.Path, filepath.Ext(m.s.Path)) + ext
-	if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
-		m.fail("Not exported: " + err.Error())
+	write := func() {
+		if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+			m.fail("Not exported: " + err.Error())
+			return
+		}
+		m.say("Exported " + path)
+	}
+	if _, err := os.Stat(path); err == nil {
+		// It may be an SVG rendered earlier with other options: ask first.
+		m.ask = fmt.Sprintf("%s exists; replace it? y or n", filepath.Base(path))
+		m.answer = write
+		m.mode = confirm
 		return
 	}
-	m.say("Exported " + path)
+	write()
 }
 
 func (m *Model) say(s string)  { m.status, m.bad = s, false }

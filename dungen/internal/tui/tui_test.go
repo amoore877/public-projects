@@ -431,6 +431,20 @@ func TestUndoRedoAndExport(t *testing.T) {
 	if m.status != "Nothing exported" {
 		t.Fatalf("status %q", m.status)
 	}
+	// Exporting again asks before replacing; n keeps the file.
+	os.WriteFile(base+".svg", []byte("mine"), 0o644)
+	press(m, "e", "s")
+	if !strings.Contains(screen(m), "map.svg exists; replace it? y or n") {
+		t.Fatalf("no replace question:\n%s", screen(m))
+	}
+	press(m, "n")
+	if b, _ := os.ReadFile(base + ".svg"); string(b) != "mine" {
+		t.Fatal("n replaced the file")
+	}
+	press(m, "e", "s", "y")
+	if b, _ := os.ReadFile(base + ".svg"); !strings.HasPrefix(string(b), "<svg") || !strings.Contains(m.status, "Exported") {
+		t.Fatalf("y didn't replace it: %q", m.status)
+	}
 	m.s.Path = filepath.Join(t.TempDir(), "gone", "map.json")
 	press(m, "e", "t")
 	if !m.bad || !strings.Contains(m.status, "Not exported") {
