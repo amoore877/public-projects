@@ -74,7 +74,7 @@ If the state file can't be read (it's corrupt, or from a newer version of `dmct`
 4. **Note things down** with `l` as they happen. Notes are marked 📝 in the log so they stand out when you write the recap.
 5. **End** with `E`. The state file is archived and a new fight begins in Setup. If there are PCs in the fight, `E` lets you choose `k` to carry them over (keeping their HP, temp HP, nonlethal damage, notes, and indefinite conditions with initiative reset to 0, while dropping NPCs, timed conditions, and effects) or `c` to start empty.
 
-You can quit with `q` at any point; everything is already saved.
+You can quit with `q` at any point; everything is already saved. If there is anything to undo, `q` asks first, since undo history is lost on quit. `ctrl+c` cancels prompts and never quits.
 
 ### Undo
 
@@ -256,7 +256,7 @@ Keys act on the selected row (highlighted), which can differ from the row whose 
 | `:` | Command bar |
 | `?` | Help: every key and command |
 | `S` / `E` | Start / end combat |
-| `q` | Quit |
+| `q` | Quit (asks first when there is undo history) |
 
 In a prompt, `enter` accepts, `esc` cancels, `tab` completes, and the usual line-editing keys work (`ctrl+a/e/u/k/w`, arrows, paste).
 

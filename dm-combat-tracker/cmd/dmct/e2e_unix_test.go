@@ -250,10 +250,23 @@ func (a *app) exit() int {
 	}
 }
 
-// quit presses q and expects a clean exit.
+// quit presses q, answers y if dmct asks first (it does when there's undo
+// history, D92), and expects a clean exit.
 func (a *app) quit() {
 	a.t.Helper()
 	a.keys("q")
+	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
+		select {
+		case err := <-a.done:
+			a.done <- err // exited without asking; exit() reads it below
+		default:
+			if !strings.Contains(a.screen(), "Quit? The fight is saved") {
+				continue
+			}
+			a.keys("y")
+		}
+		break
+	}
 	if code := a.exit(); code != 0 {
 		a.t.Fatalf("exit code %d", code)
 	}

@@ -408,8 +408,37 @@ func TestSaveFailureBanner(t *testing.T) {
 	if strings.Contains(screen(m), "Autosave failing") || !strings.Contains(m.msg, "working again") {
 		t.Errorf("after recovery, msg %q:\n%s", m.msg, screen(m))
 	}
+	// With saving working, q asks only because there's undo history (D92).
+	if cmd := m.handleKey("q"); cmd != nil || m.overlay == nil || !strings.Contains(screen(m), "undo history") {
+		t.Error("q with undo history should ask before quitting")
+	}
+}
+
+// q quits at once with nothing to undo, asks (y quits, n stays) when there
+// is undo history, and ctrl+c on the table never quits (D92).
+func TestQuitAsksOnlyWithUndoHistory(t *testing.T) {
+	m := sized(New(newSession(t), ""), 100, 24) // nothing to undo
+	if cmd := m.handleKey("ctrl+c"); cmd != nil || !strings.Contains(m.msg, "q quits") {
+		t.Errorf("ctrl+c on the table: cmd %v msg %q", cmd, m.msg)
+	}
 	if cmd := m.handleKey("q"); cmd == nil {
-		t.Error("q should quit at once when saving works")
+		t.Error("q with nothing to undo should quit at once")
+	}
+
+	m = sized(New(newSession(t, add("Thorin", combat.PC, "18", 44)), ""), 100, 24)
+	press(m, "d")
+	typeText(m, "5")
+	press(m, "enter")
+	press(m, "q")
+	if !strings.Contains(screen(m), "Quit? The fight is saved, but undo history (2 changes) is lost.") {
+		t.Fatalf("q with history:\n%s", screen(m))
+	}
+	if _, cmd := m.Update(key("n")); cmd != nil || m.overlay != nil {
+		t.Fatal("n should stay")
+	}
+	press(m, "q")
+	if _, cmd := m.Update(key("y")); cmd == nil {
+		t.Error("y should quit")
 	}
 }
 
@@ -577,6 +606,7 @@ func TestProgram(t *testing.T) {
 		tm.Send(key(k))
 	}
 	tm.Send(key("q"))
+	tm.Send(key("y")) // there's undo history, so q asks first (D92)
 	fm := tm.FinalModel(t, teatest.WithFinalTimeout(2*time.Second)).(*Model)
 	if fm.Selected() != idOf(t, s, "Goblin") {
 		t.Errorf("final selection %d, want Goblin", fm.Selected())

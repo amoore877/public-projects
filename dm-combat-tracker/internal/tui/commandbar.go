@@ -213,7 +213,7 @@ var keyHelp = [][2]string{
 	{":", "command bar (↑↓ history, tab completes)"},
 	{"S / E", "start / end combat"},
 	{"?", "this help"},
-	{"q", "quit (state is autosaved; asks first if saving fails)"},
+	{"q", "quit (state is autosaved; asks first if there is undo history or saving fails)"},
 }
 
 // helpLines is the help screen's content.

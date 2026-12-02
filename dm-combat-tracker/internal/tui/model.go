@@ -98,7 +98,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.tooSmall() {
 			// Nothing on screen to act on: only quitting works, and not
 			// while autosave is failing, since the confirm can't be shown.
-			if k := msg.String(); (k == "q" || k == "ctrl+c") && m.saveErr == nil {
+			if k := msg.String(); k == "q" && m.saveErr == nil {
 				return m, tea.Quit
 			}
 			return m, nil
@@ -146,12 +146,21 @@ func (m *Model) open(o overlay) {
 
 func (m *Model) handleKey(key string) tea.Cmd {
 	switch key {
-	case "q", "ctrl+c":
+	case "q":
 		if m.saveErr != nil {
 			m.open(confirm("Autosave is failing: quit anyway? Changes since it failed are lost.", func(m *Model) { m.quitting = true }))
 			return nil
 		}
+		// The fight is saved, but undo history lives in memory (D43): ask
+		// before throwing it away (D92).
+		if n, _ := m.sess.UndoDepth(); n > 0 {
+			m.open(confirm(fmt.Sprintf("Quit? The fight is saved, but undo history (%s) is lost.", plural(n, "change", "changes")), func(m *Model) { m.quitting = true }))
+			return nil
+		}
 		return tea.Quit
+	case "ctrl+c":
+		// ctrl+c cancels prompts; on the table it only points at q (D92).
+		m.info("q quits")
 	case "up", "k":
 		m.move(-1)
 	case "down", "j":
