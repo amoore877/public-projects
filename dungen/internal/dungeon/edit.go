@@ -217,6 +217,13 @@ func (d *Dungeon) addRoom(r Rect) error {
 			}
 		}
 	}
+	// A passage through a corner of the new walls can't become a door (it
+	// wouldn't open onto the floor), and walling it would cut the passage.
+	for _, q := range [][2]int{{r.X - 1, r.Y - 1}, {r.X + r.W, r.Y - 1}, {r.X - 1, r.Y + r.H}, {r.X + r.W, r.Y + r.H}} {
+		if c := d.At(q[0], q[1]); c != Rock && c != Wall {
+			return fmt.Errorf("a passage runs through the room's corner at %d,%d; move or resize the room so its walls cross passages away from the corners", q[0], q[1])
+		}
+	}
 	d.carveOver(r, len(d.Rooms))
 	d.Rooms = append(d.Rooms, Room{Rect: r})
 	d.renumber()
