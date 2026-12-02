@@ -247,6 +247,11 @@ function buildRooms() {
     ta.addEventListener("change", () => edit({ op: "note", room: i + 1, note: ta.value }));
     ta.addEventListener("keydown", (e) => {
       if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); ta.blur(); }
+      if (e.key === "Escape") { // put the note back as saved and leave it
+        e.preventDefault();
+        ta.value = state.rooms[i].note;
+        ta.blur();
+      }
     });
     const acts = document.createElement("div");
     acts.className = "acts";
@@ -268,7 +273,8 @@ function buildRooms() {
 // deleteRoom deletes at once and offers Undo on the status line, like the
 // terminal editor's x but without a question (G33).
 async function deleteRoom(num) {
-  if (!state || num < 1 || num > state.rooms.length || num === state.entrance) return;
+  if (!state || num < 1 || num > state.rooms.length) return;
+  if (num === state.entrance) { setStatus("Room " + num + " is the entrance and can't be deleted", true); return; }
   selected = 0;
   if (await edit({ op: "delete-room", room: num })) {
     setStatus("Deleted room " + num, false, { label: "Undo", run: () => call("/api/undo") });
@@ -373,8 +379,10 @@ map.addEventListener("pointerdown", (e) => {
   e.preventDefault();
   map.setPointerCapture(e.pointerId);
   if (tool === "select") {
+    // Select without focusing the note, so the next tool key isn't typed
+    // into it; click the note (or its entry) to write.
     const r = roomAt(q, true);
-    if (r) select(r.num, true);
+    if (r) select(r.num, false);
     return;
   }
   drag = { start: q, last: q, squares: new Map(), way: tool === "way" ? wayAt(q) : null };
