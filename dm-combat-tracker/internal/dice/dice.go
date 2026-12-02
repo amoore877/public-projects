@@ -360,7 +360,14 @@ func (r Result) Amount(mods []TargetMod) (int, []int, error) {
 	for _, m := range mods {
 		if m.Part == "" {
 			for i := range parts {
-				parts[i] = max(0, Mod{Op: m.Op, N: m.N}.apply(parts[i]))
+				mod := Mod{Op: m.Op, N: m.N}
+				if parts[i] < 0 {
+					// A subtracted part scales by its size and stays a
+					// subtraction: halving "10 fire - 4" halves the 4 too.
+					parts[i] = -max(0, mod.apply(-parts[i]))
+				} else {
+					parts[i] = max(0, mod.apply(parts[i]))
+				}
 			}
 		} else {
 			for i, p := range r.Expr.Parts {

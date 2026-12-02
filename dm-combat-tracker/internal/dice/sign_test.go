@@ -85,3 +85,29 @@ func TestMinusNamedPartInAmount(t *testing.T) {
 		}
 	}
 }
+
+// An unnamed per-target modifier scales a subtracted part instead of
+// zeroing it, so a target that saved doesn't take nearly full damage.
+func TestTargetModScalesSubtractedPart(t *testing.T) {
+	cases := []struct {
+		src   string
+		mods  []TargetMod
+		total int
+		parts []int
+	}{
+		{"10 fire - 4", []TargetMod{{Op: '/', N: 2}}, 3, []int{5, -2}},
+		{"10 fire - 5", []TargetMod{{Op: '/', N: 2}}, 3, []int{5, -2}},
+		{"10 fire - 4", []TargetMod{{Op: '*', N: 2}}, 12, []int{20, -8}},
+		{"10 fire - 4", []TargetMod{{Op: '*', N: 0}}, 0, []int{0, 0}},
+		// A named modifier leaves the subtraction alone.
+		{"10 fire - 4", []TargetMod{{Part: "fire", Op: '/', N: 2}}, 1, []int{5, -4}},
+		{"3 fire - 4", nil, 0, []int{3, -4}},
+	}
+	for _, c := range cases {
+		r := evalFixed(t, c.src)
+		got, parts, err := r.Amount(c.mods)
+		if err != nil || got != c.total || !slices.Equal(parts, c.parts) {
+			t.Errorf("%q %+v = %d %v, %v; want %d %v", c.src, c.mods, got, parts, err, c.total, c.parts)
+		}
+	}
+}
