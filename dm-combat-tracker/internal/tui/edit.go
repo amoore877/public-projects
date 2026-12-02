@@ -59,6 +59,7 @@ func (m *Model) promptHP(kind string) overlay {
 	}
 	id, name := c.ID, c.Name
 	p := &inputPrompt{help: "=N sets HP"}
+	hasHist := false
 	if kind != "M" {
 		if m.amtHist == nil {
 			m.amtHist = map[string][]string{}
@@ -66,7 +67,9 @@ func (m *Model) promptHP(kind string) overlay {
 		h := m.amtHist[kind]
 		p.history = &h
 		p.histIdx = len(h)
+		hasHist = len(h) > 0
 	}
+
 	switch kind {
 	case "d":
 		p.label = "Damage " + name + ":"
@@ -91,6 +94,9 @@ func (m *Model) promptHP(kind string) overlay {
 	case "M":
 		p.label = fmt.Sprintf("Max HP for %s (now %d):", name, c.MaxHP)
 		p.help = "a lower max brings HP down; a higher one doesn't heal · ⏎ alone keeps it"
+	}
+	if hasHist {
+		p.help += " · ↑ earlier amounts" // D54's history, now findable
 	}
 	p.submit = func(m *Model, text string) (overlay, error) {
 		raw := strings.TrimSpace(text)

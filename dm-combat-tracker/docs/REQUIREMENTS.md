@@ -492,7 +492,7 @@ Fights often have timed events that aren't tied to any creature or targets — r
 #### RC3. Display and controls
 
 - While any countdown is active, a compact banner line under the title shows every active countdown (`⏱ Reinforcements arrive (2 rds) · Bridge collapses (1 rd)`). When none are active, it takes zero lines.
-- Hotkey `A` (alarm/timer) opens a `Timer:` prompt (`N TEXT`, `rN TEXT`, or `rm NAME`, with tab completion after `rm `).
+- Hotkey `A` (alarm/timer) opens a `Timer / cue:` prompt (`N TEXT`, `rN TEXT`, or `rm NAME`, with tab completion after `rm `).
 - Command bar `:timer N TEXT`, `:timer rN TEXT`, and `:timer rm NAME` do the same.
 
 #### RC4. Persistence, log, and undo

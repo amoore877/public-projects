@@ -111,3 +111,19 @@ func TestChoicePromptWrongKeyHints(t *testing.T) {
 		t.Errorf("x then z should hint:\n%s", screen(m))
 	}
 }
+
+// The amount prompts mention ↑ once there's an earlier amount to bring back.
+func TestAmountPromptMentionsHistory(t *testing.T) {
+	s := newSession(t, add("Thorin", combat.PC, "18", 44))
+	m := sized(New(s, ""), 120, 24)
+	selectRow(t, m, "Thorin")
+	press(m, "d")
+	if strings.Contains(screen(m), "↑ earlier amounts") {
+		t.Error("no history yet, no hint")
+	}
+	typeText(m, "3")
+	press(m, "enter", "d")
+	if !strings.Contains(screen(m), "↑ earlier amounts") {
+		t.Errorf("hint missing:\n%s", screen(m))
+	}
+}

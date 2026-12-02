@@ -392,7 +392,7 @@ func ParseAt(enc *combat.Encounter, line string, rng *rand.Rand, selected combat
 		}
 		return Command{Op: func(e *combat.Encounter) ([]combat.Event, error) { return e.SetRuleset(rest) }}, nil
 	}
-	return Command{}, fmt.Errorf("unknown command :%s (press ? for the list)", verb)
+	return Command{}, fmt.Errorf("unknown command :%s (:? lists them)", verb)
 }
 
 // each runs f for every id, concatenating the events. Targets and amounts
