@@ -379,6 +379,11 @@ func (o *Options) shapeDefaults() error {
 var ErrNoRoom = errors.New("not enough space")
 
 // Generate builds a dungeon. It is deterministic in o.
+// Check reports whether o is a valid set of options, without generating:
+// the CLI uses it to tell a bad flag (exit 2) from a map that doesn't fit
+// (exit 1).
+func (o Options) Check() error { return o.defaults() }
+
 func Generate(o Options) (*Dungeon, error) {
 	if err := o.defaults(); err != nil {
 		return nil, err

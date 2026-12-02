@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -32,6 +33,9 @@ func main() { os.Exit(run(os.Args[1:], os.Stdout, os.Stderr)) }
 var randomSeed = rand.Uint64
 
 func run(args []string, stdout, stderr io.Writer) int {
+	if len(args) > 0 && args[0] == "help" {
+		args = []string{"-h"} // "dungen help" is the usage, as -h
+	}
 	if len(args) > 0 && args[0] == "render" {
 		return runRender(args[1:], stdout, stderr)
 	}
@@ -162,7 +166,7 @@ func generateFlags(fs *flag.FlagSet) *genFlags {
 	g.winding = fs.Float64("winding", 0.2, "0..1: 0 straight shots, 1 meandering switchbacks")
 	g.merge = fs.Float64("merge", 0.8, "0..1: how much corridors share routes; lower gives each link its own passage")
 	fs.IntVar(&g.o.DeadEnds, "deadends", 0, "short spurs that lead nowhere")
-	g.connect = fs.Float64("connect", -1, "0..1: share of neighbouring rooms joined beyond a tree, instead of --loops (default unset)")
+	g.connect = fs.Float64("connect", -1, "0..1: share of neighbouring rooms joined beyond a tree, instead of --loops; -1 leaves it unset")
 	fs.IntVar(&g.o.Shortcuts, "shortcuts", 0, "secret passages from the deepest rooms back to a room 2–3 in from the entrance")
 	fs.Float64Var(&g.o.Service, "service", 0, "0..1: share of rooms close on the map but far apart by corridor that get a servants' passage")
 	fs.StringVar(&g.o.Entrance, "entrance", "edge", "edge (the room nearest the bottom edge), room:N, an in-room kind like shaft, or room:N:KIND")
@@ -226,6 +230,16 @@ func (g *genFlags) options(fs *flag.FlagSet, stderr io.Writer) (o dungeon.Option
 	}
 	if *g.scale < 0 {
 		fmt.Fprintln(stderr, "dungen: scale can't be negative")
+		return dungeon.Options{}, 0, 2
+	}
+	if given["rooms"] && g.o.Rooms < 1 {
+		// 0 would quietly mean the default of 8.
+		fmt.Fprintf(stderr, "dungen: rooms %d: must be 1 to %d\n", g.o.Rooms, dungeon.MaxRooms)
+		return dungeon.Options{}, 0, 2
+	}
+	// A bad value is a usage error (2); a map that won't fit is a failure (1).
+	if err := g.o.Check(); err != nil {
+		fmt.Fprintln(stderr, "dungen:", err)
 		return dungeon.Options{}, 0, 2
 	}
 	return g.o, *g.scale, -1
@@ -406,7 +420,11 @@ func runServe(args []string, stdout, stderr io.Writer) int {
 	}
 	ln, err := net.Listen("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(*port)))
 	if err != nil {
-		fmt.Fprintln(stderr, "dungen:", err)
+		hint := ""
+		if errors.Is(err, syscall.EADDRINUSE) {
+			hint = " (another program has it; --port 0 picks any free port)"
+		}
+		fmt.Fprintf(stderr, "dungen: %v%s\n", err, hint)
 		return 1
 	}
 	defer ln.Close()

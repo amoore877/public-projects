@@ -61,25 +61,28 @@ func TestErrors(t *testing.T) {
 		{[]string{"--seed", "42abc"}, 2, "must be a whole number"},
 		{[]string{"--seed", "-1"}, 2, "must be a whole number"},
 		{[]string{"--format", "png"}, 2, "use text, svg or json"},
-		{[]string{"--entrance", "roof"}, 1, "use edge, room:N"},
-		{[]string{"--ways", "portal"}, 1, "unknown kind \"portal\""},
-		{[]string{"--size", "huge"}, 1, "use small, medium or large"},
-		{[]string{"--aspect", "round"}, 1, "use any, square, wide, tall"},
-		{[]string{"--winding", "2"}, 1, "winding 2: must be 0 to 1"},
-		{[]string{"--connect", "3"}, 1, "connect 3: must be 0 to 1"},
-		{[]string{"--connect", "-1"}, 1, "connect -1: must be 0 to 1"},
-		{[]string{"--fill", "NaN"}, 1, "fill NaN: must be 0 to 1"},
-		{[]string{"--layout", "saffron-city", "--winding", "0.5"}, 1, "saffron-city has no corridors"},
-		{[]string{"--one-way", "0.5"}, 1, "one-way is for --layout saffron-city"},
-		{[]string{"--layout", "maze"}, 1, "use rooms or saffron-city"},
-		{[]string{"--shape", "blob"}, 1, "use rect, circle"},
-		{[]string{"--strict", "0.5"}, 1, "strict is for --shape"},
-		{[]string{"--symmetry", "rot4"}, 1, "rot4 needs a square map"},
+		{[]string{"--entrance", "roof"}, 2, "use edge, room:N"},
+		{[]string{"--ways", "portal"}, 2, "unknown kind \"portal\""},
+		{[]string{"--size", "huge"}, 2, "use small, medium or large"},
+		{[]string{"--aspect", "round"}, 2, "use any, square, wide, tall"},
+		{[]string{"--winding", "2"}, 2, "winding 2: must be 0 to 1"},
+		{[]string{"--connect", "3"}, 2, "connect 3: must be 0 to 1"},
+		{[]string{"--connect", "-1"}, 2, "connect -1: must be 0 to 1"},
+		{[]string{"--fill", "NaN"}, 2, "fill NaN: must be 0 to 1"},
+		{[]string{"--layout", "saffron-city", "--winding", "0.5"}, 2, "saffron-city has no corridors"},
+		{[]string{"--one-way", "0.5"}, 2, "one-way is for --layout saffron-city"},
+		{[]string{"--layout", "maze"}, 2, "use rooms or saffron-city"},
+		{[]string{"--shape", "blob"}, 2, "use rect, circle"},
+		{[]string{"--strict", "0.5"}, 2, "strict is for --shape"},
+		{[]string{"--symmetry", "rot4"}, 2, "rot4 needs a square map"},
 		{[]string{"--scale", "-1"}, 2, "can't be negative"},
 		{[]string{"extra"}, 2, "unexpected argument"},
 		{[]string{"--nope"}, 2, "flag provided but not defined"},
-		{[]string{"--rooms", "200"}, 1, "rooms 200"},
+		{[]string{"--rooms", "200"}, 2, "rooms 200"},
 		{[]string{"--seed", "1", "-o", filepath.Join(t.TempDir(), "no", "such", "dir.txt")}, 1, "no such file"},
+		// Bad values are usage errors (2); a map that won't fit is a failure (1).
+		{[]string{"--rooms", "0"}, 2, "rooms 0: must be 1 to 99"},
+		{[]string{"--width", "12", "--height", "12", "--rooms", "60"}, 1, "not enough space"},
 	} {
 		code, _, errOut := call(tc.args...)
 		if code != tc.code || !strings.Contains(errOut, tc.want) {
@@ -88,6 +91,9 @@ func TestErrors(t *testing.T) {
 	}
 	if code, _, errOut := call("-h"); code != 0 || !strings.Contains(errOut, "usage: dungen") {
 		t.Errorf("-h: %d %q", code, errOut)
+	}
+	if code, _, errOut := call("help"); code != 0 || !strings.Contains(errOut, "usage: dungen") || strings.Contains(errOut, "(default unset) (default -1)") {
+		t.Errorf("help: %d %q", code, errOut)
 	}
 }
 
@@ -211,7 +217,7 @@ func TestServe(t *testing.T) {
 	ln, _ := net.Listen("tcp", "127.0.0.1:0")
 	defer ln.Close()
 	_, port, _ := net.SplitHostPort(ln.Addr().String())
-	if code, _, errOut := call("serve", "--port", port, path); code != 1 || !strings.Contains(errOut, "address already in use") {
+	if code, _, errOut := call("serve", "--port", port, path); code != 1 || !strings.Contains(errOut, "address already in use") || !strings.Contains(errOut, "--port 0 picks any free port") {
 		t.Errorf("busy port: %d %q", code, errOut)
 	}
 	for _, tc := range []struct {
