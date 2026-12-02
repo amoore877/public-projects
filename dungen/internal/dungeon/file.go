@@ -138,7 +138,7 @@ func Load(data []byte) (*Dungeon, int, error) {
 		switch {
 		case fr.Num != i+1:
 			return nil, 0, bad("room %d is listed as number %d", i+1, fr.Num)
-		case r.W < 1 || r.H < 1 || r.X < 1 || r.Y < 1 || r.X+r.W >= w || r.Y+r.H >= h:
+		case r.W < 1 || r.H < 1 || r.X < 1 || r.Y < 1 || r.W >= w-r.X || r.H >= h-r.Y: // subtract: X+W can overflow
 			return nil, 0, bad("room %d's walls don't fit on the map", fr.Num)
 		}
 		for y := r.Y - 1; y <= r.Y+r.H; y++ {

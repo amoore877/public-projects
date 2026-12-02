@@ -198,7 +198,7 @@ func (d *Dungeon) paint(e Edit) error {
 
 // addRoom carves a room with floor r, if it fits.
 func (d *Dungeon) addRoom(r Rect) error {
-	if r.W < 1 || r.H < 1 || r.X < 1 || r.Y < 1 || r.X+r.W > d.W-1 || r.Y+r.H > d.H-1 {
+	if r.W < 1 || r.H < 1 || r.X < 1 || r.Y < 1 || r.W > d.W-1-r.X || r.H > d.H-1-r.Y { // subtract: X+W can overflow
 		return fmt.Errorf("a %d×%d room at %d,%d doesn't fit on the map with its walls", r.W, r.H, r.X, r.Y)
 	}
 	if len(d.Rooms) >= MaxRooms {
@@ -507,7 +507,7 @@ func (d *Dungeon) rerollArea(area Rect, seed uint64) error {
 	if area.W < 1 || area.H < 1 {
 		return fmt.Errorf("area %d×%d is empty", area.W, area.H)
 	}
-	if area.X < 0 || area.Y < 0 || area.X+area.W > d.W || area.Y+area.H > d.H {
+	if area.X < 0 || area.Y < 0 || area.W > d.W-area.X || area.H > d.H-area.Y { // subtract: X+W can overflow
 		return fmt.Errorf("area %d,%d %d×%d doesn't fit on the %d×%d map", area.X, area.Y, area.W, area.H, d.W, d.H)
 	}
 	gone := map[int]bool{}
