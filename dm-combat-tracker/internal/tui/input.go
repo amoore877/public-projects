@@ -256,6 +256,7 @@ type choicePrompt struct {
 	// back and cancelMsg work as for inputPrompt (D94).
 	back      overlay
 	cancelMsg string
+	wrong     bool // the last key answered nothing
 }
 
 func (c *choicePrompt) update(m *Model, k tea.KeyPressMsg) overlay {
@@ -274,9 +275,11 @@ func (c *choicePrompt) update(m *Model, k tea.KeyPressMsg) overlay {
 	}
 	for _, ch := range c.choices {
 		if strings.EqualFold(key, ch.key) {
+			c.wrong = false
 			return ch.run(m)
 		}
 	}
+	c.wrong = true // say which keys answer, instead of ignoring it silently
 	return c
 }
 
@@ -294,6 +297,13 @@ func (c *choicePrompt) hint() (string, bool) {
 		parts = append(parts, s)
 	}
 	parts = append(parts, "esc cancel")
+	if c.wrong {
+		keys := make([]string, len(c.choices))
+		for i, ch := range c.choices {
+			keys[i] = ch.key
+		}
+		return " Press " + strings.Join(keys, " or ") + " · " + strings.Join(parts, " · "), true
+	}
 	return " " + strings.Join(parts, " · "), false
 }
 

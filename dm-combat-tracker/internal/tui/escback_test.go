@@ -91,3 +91,23 @@ func TestEffectFlowEscStepsBack(t *testing.T) {
 		t.Errorf("closed: overlay %v effects %d msg %q", m.overlay, len(s.Encounter().Effects), m.msg)
 	}
 }
+
+// A key that isn't a choice says which keys answer, as a warning.
+func TestChoicePromptWrongKeyHints(t *testing.T) {
+	s := newSession(t, add("Thorin", combat.PC, "18", 44), add("Goblin", combat.NPC, "12", 7), start)
+	m := sized(New(s, ""), 100, 24)
+	press(m, "E")
+	press(m, "enter")
+	if !strings.Contains(screen(m), "Press k or c") {
+		t.Fatalf("enter on k/c should hint:\n%s", screen(m))
+	}
+	if _, warn := m.overlay.hint(); !warn {
+		t.Error("the hint should be a warning")
+	}
+	press(m, "esc")
+	selectRow(t, m, "Goblin")
+	press(m, "x", "z")
+	if !strings.Contains(screen(m), "Press y or n") {
+		t.Errorf("x then z should hint:\n%s", screen(m))
+	}
+}
