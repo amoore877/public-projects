@@ -216,7 +216,7 @@ The editor comes in two forms over one shared core (G20): a local web page first
     - **Where the code lives.** The operations live in the dungeon package (`Dungeon.Apply(Edit)`), because they need the generator's internals: digging, carving and numbering. `internal/edit` holds the session: the map being edited, undo and redo (whole-map snapshots, 100 steps), and an atomic save (a temporary file in the same folder, set to 0644, then renamed).
     - **The operations:**
       - `paint`: rock, floor, corridor, door, wall, tunnel, secret-door, service or service-door, with rules by place. A room's floor takes floor or rock, so a pillar is rock on a floor. A room's wall takes wall or any door, but not on a corner. Anywhere else takes rock or a passage. A square with a way on it is refused.
-      - `add-room`: carves the room. Passages crossing its wall become doors of their kind. It needs a square of rock to every other room.
+      - `add-room`: carves the room. Passages crossing its wall become doors of their kind; one through a corner of the wall is refused, since a door there wouldn't open onto the floor. It needs a square of rock to every other room.
       - `delete-room`: the room, its ways and its pads go. Corridors stay, as dead ends. The entrance can't be deleted.
       - `note`: sets a room's key text.
       - `reroll-room`: walls up the room's doors (but not a door to the edge) and fills in the corridors that led only to them, back to the first junction. Then it digs new corridors to the same rooms with the edit's seed and the map's hall options.
