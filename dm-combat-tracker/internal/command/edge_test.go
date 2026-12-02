@@ -59,7 +59,7 @@ func TestUsageAndArgumentErrors(t *testing.T) {
 		":frobnicate":              "unknown command :frobnicate",
 		":rm":                      "missing combatant name",
 		":rm spirit":               `no combatant matches "spirit"`,
-		":dmg g1":                  "usage: :dmg TARGETS N",
+		":dmg g1":                  "usage: :dmg [TARGETS] AMOUNT",
 		":dmg g1 -4":               "whole number of 0 or more",
 		":dmg , 4":                 "missing combatant name",
 		":hp g1,g2 3":              ":hp takes one target",

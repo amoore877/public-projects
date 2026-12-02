@@ -37,7 +37,7 @@ func (m *Model) promptCommand() overlay {
 			m.help, m.helpOff = true, 0
 			return nil, nil
 		}
-		cmd, err := command.ParseRand(m.sess.Encounter(), text, m.rng)
+		cmd, err := command.ParseAt(m.sess.Encounter(), text, m.rng, m.selected)
 		if err != nil {
 			return p, err
 		}

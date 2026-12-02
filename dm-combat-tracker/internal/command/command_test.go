@@ -480,5 +480,5 @@ func TestHPExtraCommands(t *testing.T) {
 		t.Errorf("nonlethal %d %d", o1.Nonlethal, o2.Nonlethal)
 	}
 	parseErr(t, e, ":nl o1 +2", `"+2" isn't a whole number`)
-	parseErr(t, e, ":nl o1", "usage: :nl TARGETS [=]N")
+	parseErr(t, e, ":nl o1", "usage: :nl [TARGETS] [=]AMOUNT")
 }

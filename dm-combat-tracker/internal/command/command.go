@@ -143,12 +143,12 @@ type Spec struct {
 var Specs = []Spec{
 	{":add NAME [xN] INIT [each] HP [pc|npc] [-- NOTE]", ":add Goblin x4 d20+2 each 7", "add a combatant or group; INIT accepts dice (each rolls per member); HP is MAX or CUR/MAX+TEMP"},
 	{":rm TARGET", ":rm goblin 2", "remove a combatant"},
-	{":dmg TARGETS AMOUNT", ":dmg g1,g2/2 2d6+3", "damage (temp HP first); AMOUNT takes dice, /N, *N, named parts, target mods"},
-	{":heal TARGETS AMOUNT", ":heal thorin 2d4+2", "heal, up to max HP; AMOUNT takes dice and modifiers"},
-	{":hp TARGET N", ":hp g2 3", "set HP directly"},
-	{":temp TARGETS [+]AMOUNT", ":temp mira +1d6+2", "set temp HP; + adds to it; AMOUNT takes dice and modifiers"},
-	{":nl TARGETS [=]AMOUNT", ":nl orc 1d8+2", "nonlethal damage; =N sets the total (rulesets that track it)"},
-	{":maxhp TARGET N", ":maxhp orc 24", "set max HP; a lower max brings HP down"},
+	{":dmg [TARGETS] AMOUNT", ":dmg g1,g2/2 2d6+3", "damage (temp HP first); AMOUNT takes dice, /N, *N, named parts, target mods"},
+	{":heal [TARGETS] AMOUNT", ":heal thorin 2d4+2", "heal, up to max HP; AMOUNT takes dice and modifiers"},
+	{":hp [TARGET] N", ":hp g2 3", "set HP directly"},
+	{":temp [TARGETS] [+]AMOUNT", ":temp mira +1d6+2", "set temp HP; + adds to it; AMOUNT takes dice and modifiers"},
+	{":nl [TARGETS] [=]AMOUNT", ":nl orc 1d8+2", "nonlethal damage; =N sets the total (rulesets that track it)"},
+	{":maxhp [TARGET] N", ":maxhp orc 24", "set max HP; a lower max brings HP down"},
 	{":cond TARGETS NAME [ROUNDS[e]] [by SOURCE] [-- NOTE]", ":cond g3 dazed 1e by mira", "add a condition (trailing e = end of turn; with a source counts on source's turn)"},
 	{":uncond TARGET NAME", ":uncond g3 prone", "remove a condition"},
 	{":ready TARGET [when TRIGGER] [-- NOTE] | used TARGET", ":ready thorin when g2 -- axe", "ready an action (cues on trigger's turn) or mark it used"},
@@ -180,6 +180,7 @@ var aliases = map[string]string{
 	"remove": "rm", "damage": "dmg", "condition": "cond", "effect": "fx",
 	"nonlethal": "nl", "max": "maxhp",
 	"n": "next", "p": "prev", "previous": "prev",
+	"d": "dmg", "h": "heal", "c": "cond", "t": "temp", // as the hotkeys (D96)
 }
 
 // Parse reads one command line (with or without the leading ":") against
@@ -191,6 +192,12 @@ func Parse(enc *combat.Encounter, line string) (Command, error) {
 // ParseRand is Parse with an explicit random source for rolled initiatives (D80).
 // A nil rng uses a clock-seeded generator.
 func ParseRand(enc *combat.Encounter, line string, rng *rand.Rand) (Command, error) {
+	return ParseAt(enc, line, rng, 0)
+}
+
+// ParseAt is ParseRand for the command bar, which knows the selected row:
+// an HP command given only an amount (:dmg 7) acts on it (D96).
+func ParseAt(enc *combat.Encounter, line string, rng *rand.Rand, selected combat.RowID) (Command, error) {
 	line = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(line), ":"))
 	verb, rest := line, ""
 	if i := strings.IndexFunc(line, unicode.IsSpace); i >= 0 {
@@ -255,6 +262,11 @@ func ParseRand(enc *combat.Encounter, line string, rng *rand.Rand) (Command, err
 		}
 		return Command{Kind: Remove, Target: id}, nil
 	case "dmg", "heal", "temp", "hp", "nl", "maxhp":
+		if len(words) == 1 && isAmountWord(verb, words[0]) {
+			if c, ok := enc.Combatant(selected); ok {
+				words = append(strings.Fields(c.Name), words...)
+			}
+		}
 		return parseHP(enc, verb, words, rng)
 	case "cond":
 		return parseCond(enc, rest)
@@ -578,10 +590,27 @@ func ParseAmountExpr(raw string, allowAdd bool) (ParsedAmount, error) {
 	return ParsedAmount{Adding: adding, Expr: expr}, nil
 }
 
+// isAmountWord reports whether w reads as the amount for an HP verb, so a
+// lone word can default its target to the selection (D96) while a lone
+// target name still gets the usage message.
+func isAmountWord(verb, w string) bool {
+	switch verb {
+	case "hp", "maxhp":
+		_, err := strconv.Atoi(w)
+		return err == nil
+	case "nl":
+		w = strings.TrimPrefix(w, "=")
+	}
+	_, err := ParseAmountExpr(w, verb == "temp")
+	return err == nil
+}
+
 func parseHP(enc *combat.Encounter, verb string, words []string, rng *rand.Rand) (Command, error) {
-	usage := map[string]string{"temp": "TARGETS [+]N", "nl": "TARGETS [=]N", "hp": "TARGET N", "maxhp": "TARGET N"}[verb]
+	// The same words as the help (Specs); TARGETS defaults to the selected
+	// row in the command bar (D96).
+	usage := map[string]string{"temp": "[TARGETS] [+]AMOUNT", "nl": "[TARGETS] [=]AMOUNT", "hp": "[TARGET] N", "maxhp": "[TARGET] N"}[verb]
 	if usage == "" {
-		usage = "TARGETS N"
+		usage = "[TARGETS] AMOUNT"
 	}
 	if len(words) < 2 {
 		return Command{}, fmt.Errorf("usage: :%s %s", verb, usage)

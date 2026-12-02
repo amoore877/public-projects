@@ -190,18 +190,18 @@ In `3.5e` an effect stays on the initiative count it began on, as the 3.5 rules 
 
 ### The command bar
 
-`:` opens a command line for exact or bulk input. Names match loosely: `goblin 2`, `gob2` and `g2` all mean Goblin 2, and `band` means Bandit Captain. If a name could mean more than one creature, the command is refused with the candidates listed. `TARGETS` is a comma-separated list. `↑↓` browse earlier commands and `tab` completes the command name. `:?` (or `:help`) opens the help screen.
+`:` opens a command line for exact or bulk input. Names match loosely: `goblin 2`, `gob2` and `g2` all mean Goblin 2, and `band` means Bandit Captain. If a name could mean more than one creature, the command is refused with the candidates listed. `TARGETS` is a comma-separated list. `↑↓` browse earlier commands and `tab` completes the command name. `:?` (or `:help`) opens the help screen. With only an amount, the HP commands act on the selected row (`:dmg 7`), and `:d`, `:h`, `:c` and `:t` are short for `:dmg`, `:heal`, `:cond` and `:temp`, like the hotkeys.
 
 | Command | Example | Does |
 |---|---|---|
 | `:add NAME [xN] INIT [each] HP [pc\|npc] [-- NOTE]` | `:add Goblin x4 d20+2 each 7` · `:add Thorin 18 31/44+5 pc -- cursed` | Add a combatant or numbered group (`INIT` accepts dice; `each` rolls per member) |
 | `:rm TARGET` | `:rm goblin 2` | Remove a combatant |
-| `:dmg TARGETS AMOUNT` | `:dmg g1,g2/2 2d6+3` | Damage (`AMOUNT` takes dice, `/N`, `*N`, named parts, per-target `[…]` mods) |
-| `:heal TARGETS AMOUNT` | `:heal thorin 2d4+2` | Heal, up to max HP (`AMOUNT` takes dice and modifiers) |
-| `:hp TARGET N` | `:hp g2 3` | Set HP directly |
-| `:temp TARGETS [+]AMOUNT` | `:temp mira +1d6+2` | Set temp HP, or add to it with `+` (`AMOUNT` takes dice and modifiers) |
-| `:nl TARGETS [=]AMOUNT` | `:nl orc 1d8+2` | Nonlethal damage, or set the total with `=N` (`3.5e`) |
-| `:maxhp TARGET N` | `:maxhp orc 24` | Set max HP |
+| `:dmg [TARGETS] AMOUNT` | `:dmg g1,g2/2 2d6+3` | Damage (`AMOUNT` takes dice, `/N`, `*N`, named parts, per-target `[…]` mods) |
+| `:heal [TARGETS] AMOUNT` | `:heal thorin 2d4+2` | Heal, up to max HP (`AMOUNT` takes dice and modifiers) |
+| `:hp [TARGET] N` | `:hp g2 3` | Set HP directly |
+| `:temp [TARGETS] [+]AMOUNT` | `:temp mira +1d6+2` | Set temp HP, or add to it with `+` (`AMOUNT` takes dice and modifiers) |
+| `:nl [TARGETS] [=]AMOUNT` | `:nl orc 1d8+2` | Nonlethal damage, or set the total with `=N` (`3.5e`) |
+| `:maxhp [TARGET] N` | `:maxhp orc 24` | Set max HP |
 | `:cond TARGETS NAME [ROUNDS[e]] [by SOURCE] [-- NOTE]` | `:cond g3 dazed 1e by mira` | Add a condition (`e` = end of turn; with a source counts on the source's turn) |
 | `:uncond TARGET NAME` | `:uncond g3 prone` | Remove a condition |
 | `:ready TARGET [when TRIGGER] [-- NOTE] \| used TARGET` | `:ready thorin when g2 -- axe` | Ready an action (cues on trigger's turn) or mark it used |
