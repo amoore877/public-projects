@@ -23,8 +23,9 @@ import (
 // Floor comes first, as in the web editor (G33).
 var Palette = []string{"floor", "rock", "corridor", "door", "wall", "tunnel", "secret-door", "service", "service-door"}
 
-// WayKinds are the ways w can add, picked with 1 to 6.
-var WayKinds = []string{"stairs-down", "stairs-up", "ladder", "shaft", "trapdoor", "teleport-out"}
+// WayKinds are the ways w can add, picked with 1 to 8: the in-room kinds,
+// then a linked teleport pair and an edge exit (G34).
+var WayKinds = dungeon.AddWayKinds
 
 // Seed makes the seed of each re-roll; it's swapped in tests.
 var Seed = rand.Uint64
@@ -52,6 +53,7 @@ type Model struct {
 	stroke  map[[2]int]int // squares of the stroke being painted, in order
 	mark    *[2]int        // a corner marked with m
 	grab    string         // the label of the way being moved
+	padA    *[2]int        // the first pad of a teleport pair being placed
 	input   []rune         // the note being typed
 	inRoom  int            // the room the note is for
 	ask     string         // the delete question
@@ -103,6 +105,11 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case wayKind:
 			m.mode = normal
 			if i, err := strconv.Atoi(k); err == nil && i >= 1 && i <= len(WayKinds) {
+				if WayKinds[i-1] == "teleport" {
+					m.padA = &[2]int{m.cx, m.cy}
+					m.say("First pad here: move to the other pad's square and press enter (esc cancels)")
+					break
+				}
 				m.do(dungeon.Edit{Op: "add-way", Kind: WayKinds[i-1], X: m.cx, Y: m.cy}, "Added "+wayLabel(WayKinds[i-1]))
 			} else {
 				m.say("No way added")
@@ -190,6 +197,12 @@ func (m *Model) key(k string) {
 			m.fail("No room here to re-roll")
 		}
 	case "enter":
+		if m.padA != nil {
+			a := *m.padA
+			m.padA = nil
+			m.do(dungeon.Edit{Op: "add-way", Kind: "teleport", X: a[0], Y: a[1], X2: m.cx, Y2: m.cy}, "Added a teleport pair")
+			return
+		}
 		if m.grab != "" {
 			m.drop()
 			return
@@ -253,6 +266,9 @@ func (m *Model) key(k string) {
 		m.mode = help
 	case "esc":
 		switch {
+		case m.padA != nil:
+			m.padA = nil
+			m.say("Teleport pair cancelled")
 		case m.stroke != nil:
 			m.stroke = nil
 			m.say("Stroke cancelled")
@@ -421,7 +437,15 @@ func (m *Model) wayHere() (dungeon.Way, bool) {
 	return w, true
 }
 
-func wayLabel(kind string) string { return strings.ReplaceAll(kind, "-", " ") }
+func wayLabel(kind string) string {
+	switch kind {
+	case "teleport":
+		return "teleport pair"
+	case "edge":
+		return "edge exit"
+	}
+	return strings.ReplaceAll(kind, "-", " ")
+}
 
 func capital(s string) string {
 	if s == "" {

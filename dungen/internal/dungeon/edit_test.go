@@ -259,7 +259,7 @@ func TestWayEdits(t *testing.T) {
 		t.Errorf("the free label B wasn't reused: %+v", d.Ways)
 	}
 	for want, e := range map[string]Edit{
-		"add-way takes":                  {Op: "add-way", Kind: "edge"},
+		"add-way takes":                  {Op: "add-way", Kind: "portal"},
 		"isn't free floor":               {Op: "add-way", Kind: "ladder", X: 0, Y: 0},
 		"doesn't exist":                  {Op: "move-way", Label: "Q"},
 		"can't be moved":                 {Op: "move-way", Label: "A"},

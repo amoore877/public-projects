@@ -126,16 +126,18 @@ const CELLS = [
   ["wall", "#14284b"], ["tunnel", "#c9c9c9"], ["secret-door", "#9a9a9a"],
   ["service", "#efe3c4"], ["service-door", "#c9b78a"],
 ];
-const WAY_KINDS = ["stairs-down", "stairs-up", "ladder", "shaft", "trapdoor", "teleport-out"];
+const WAY_KINDS = ["stairs-down", "stairs-up", "ladder", "shaft", "trapdoor", "teleport-out", "teleport", "edge"];
+const WAY_NAMES = { teleport: "teleport pair", edge: "edge exit", "teleport-out": "teleport out" };
 const HINTS = {
   select: "Click a room to write its note, re-roll it (R) or delete it (X).",
   paint: "Click or drag to paint (1–9 pick the brush). Room floors take floor or rock (a pillar); walls take wall or doors.",
   room: "Drag out the new room's floor.",
   area: "Drag around rooms to replace them with new ones.",
-  way: "Click floor to add a way; drag a way to move it.",
+  way: "Click floor to add a way; drag a way to move it. A teleport pair takes two clicks; an edge exit goes on a corridor at the map's edge.",
 };
 let state = null, selected = 0, tool = "select", cell = "corridor", wayKind = "stairs-down";
 let drag = null;
+let padA = null; // first pad of a teleport pair, waiting for the second (G34)
 const $ = (id) => document.getElementById(id);
 const seed = () => Math.floor(Math.random() * 2 ** 32);
 
@@ -417,6 +419,16 @@ map.addEventListener("pointerup", async () => {
     const [x, y] = d.last;
     if (d.way) {
       if (x !== d.start[0] || y !== d.start[1]) await edit({ op: "move-way", label: d.way.label, x, y });
+    } else if (wayKind === "teleport" && !padA) {
+      padA = [x, y];
+      overlay("padA", x, y, 1, 1, { fill: "#f0955a88", stroke: "#f0955a", "stroke-width": 2 });
+      setStatus("Now click the other pad's square (Esc cancels)");
+      return;
+    } else if (wayKind === "teleport") {
+      const [ax, ay] = padA;
+      padA = null;
+      clearOverlay("padA");
+      await edit({ op: "add-way", kind: "teleport", x: ax, y: ay, x2: x, y2: y });
     } else {
       await edit({ op: "add-way", kind: wayKind, x, y });
     }
@@ -433,6 +445,8 @@ function clearDrag() {
 
 function setTool(t) {
   tool = t;
+  padA = null;
+  clearOverlay("padA");
   drag = null;
   clearDrag();
   map.className = t;
@@ -453,8 +467,8 @@ function setTool(t) {
   } else if (t === "way") {
     const s = document.createElement("select");
     s.setAttribute("aria-label", "Kind of way to add");
-    for (const k of WAY_KINDS) s.append(new Option(k.replace("-", " "), k, false, k === wayKind));
-    s.addEventListener("change", () => { wayKind = s.value; });
+    for (const k of WAY_KINDS) s.append(new Option(WAY_NAMES[k] || k.replace("-", " "), k, false, k === wayKind));
+    s.addEventListener("change", () => { wayKind = s.value; padA = null; clearOverlay("padA"); s.blur(); });
     opts.append(s);
   }
 }
@@ -466,6 +480,7 @@ document.addEventListener("keydown", (e) => {
   if (/^(TEXTAREA|INPUT|SELECT)$/.test(e.target.tagName)) return;
   const k = e.key.toLowerCase();
   if (e.key === "Escape" && drag) { drag = null; clearDrag(); return; }
+  if (e.key === "Escape" && padA) { padA = null; clearOverlay("padA"); setStatus("Teleport pair cancelled"); return; }
   if (e.metaKey || e.ctrlKey) {
     if (k === "z" && !e.shiftKey) { e.preventDefault(); if (state && state.canUndo) call("/api/undo"); }
     if ((k === "z" && e.shiftKey) || k === "y") { e.preventDefault(); if (state && state.canRedo) call("/api/redo"); }

@@ -362,7 +362,7 @@ Painting
                         esc to cancel; a stroke undoes in one step
 
 Ways
-  w                     add a way here (stairs, ladder, shaft, trapdoor…)
+  w                     add a way here (stairs, ladder, …, teleport pair, edge exit)
   g                     pick up the way here; g or enter puts it down
 
 Everything else

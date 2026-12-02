@@ -45,6 +45,9 @@ type Edit struct {
 	Kind  string `json:"kind,omitempty"`
 	Label string `json:"label,omitempty"`
 	Seed  uint64 `json:"seed,omitempty"`
+	// X2, Y2 are the second pad of an add-way teleport pair (G34).
+	X2 int `json:"x2,omitempty"`
+	Y2 int `json:"y2,omitempty"`
 }
 
 // EditOps are the kinds of Edit.
@@ -77,7 +80,7 @@ func (d *Dungeon) Apply(e Edit) error {
 	case "reroll-area":
 		err = c.rerollArea(Rect{e.X, e.Y, e.W, e.H}, e.Seed)
 	case "add-way":
-		err = c.addWayAt(e.Kind, e.X, e.Y)
+		err = c.addWayAt(e.Kind, e.X, e.Y, e.X2, e.Y2)
 	case "move-way":
 		err = c.moveWay(e.Label, e.X, e.Y)
 	case "delete-way":
@@ -611,8 +614,13 @@ func rangeSet(from, to int) map[int]bool {
 	return m
 }
 
-// inRoomKinds are the ways add-way can place.
+// inRoomKinds are the one-square-or-stairs ways add-way can place on a
+// room's floor; it also takes "teleport" (a linked pair, x2,y2 the second
+// pad) and "edge" (an exit where a corridor meets the map's edge) (G34).
 var inRoomKinds = []string{"stairs-down", "stairs-up", "ladder", "shaft", "trapdoor", "teleport-out"}
+
+// AddWayKinds are every kind add-way takes, in the order editors list them.
+var AddWayKinds = append(slices.Clone(inRoomKinds), "teleport", "edge")
 
 // waySquares are the squares a way of this kind takes at x, y: stairs take
 // the square to the right if it's free floor of the same room, else below.
@@ -646,29 +654,128 @@ func (d *Dungeon) waySquares(kind string, x, y int, ignore string) ([][2]int, in
 	return sq, i, nil
 }
 
-func (d *Dungeon) addWayAt(kind string, x, y int) error {
-	if !slices.Contains(inRoomKinds, kind) {
-		return fmt.Errorf("way kind %q: add-way takes %s", kind, strings.Join(inRoomKinds, ", "))
+func (d *Dungeon) addWayAt(kind string, x, y, x2, y2 int) error {
+	if !slices.Contains(AddWayKinds, kind) {
+		return fmt.Errorf("way kind %q: add-way takes %s", kind, strings.Join(AddWayKinds, ", "))
 	}
-	if len(d.Ways) >= MaxWays {
+	need := 1
+	if kind == "teleport" {
+		need = 2
+	}
+	if len(d.Ways)+need > MaxWays {
 		return fmt.Errorf("a map can have at most %d ways", MaxWays)
+	}
+	switch kind {
+	case "edge":
+		return d.addEdgeWay(x, y)
+	case "teleport":
+		sa, a, err := d.waySquares(kind, x, y, "")
+		if err != nil {
+			return err
+		}
+		sb, b, err := d.waySquares(kind, x2, y2, "")
+		if err != nil {
+			return fmt.Errorf("the other pad: %w", err)
+		}
+		if a == b {
+			return fmt.Errorf("a teleport pair joins two rooms; both pads are in room %d", a+1)
+		}
+		la := d.nextLabel()
+		d.Ways = append(d.Ways, Way{Label: la, Kind: kind, Room: a + 1, Squares: sa})
+		lb := d.nextLabel()
+		d.Ways = append(d.Ways, Way{Label: lb, Kind: kind, Room: b + 1, Squares: sb, Link: la})
+		d.Ways[len(d.Ways)-2].Link = lb
+		return nil
 	}
 	sq, i, err := d.waySquares(kind, x, y, "")
 	if err != nil {
 		return err
 	}
+	d.Ways = append(d.Ways, Way{Label: d.nextLabel(), Kind: kind, Room: i + 1, Squares: sq, OffMap: kind == "teleport-out"})
+	return nil
+}
+
+// nextLabel is the first free way label, A to Z.
+func (d *Dungeon) nextLabel() string {
 	used := map[string]bool{}
 	for _, w := range d.Ways {
 		used[w.Label] = true
 	}
-	label := ""
-	for c := 'A'; c <= 'Z' && label == ""; c++ {
+	for c := 'A'; c <= 'Z'; c++ {
 		if !used[string(c)] {
-			label = string(c)
+			return string(c)
 		}
 	}
-	d.Ways = append(d.Ways, Way{Label: label, Kind: kind, Room: i + 1, Squares: sq, OffMap: kind == "teleport-out"})
+	return ""
+}
+
+// addEdgeWay makes an exit at x, y on the map's edge: a corridor square
+// there, or rock right outside a corridor, which becomes corridor. Its room
+// is the first one the corridor reaches (G34).
+func (d *Dungeon) addEdgeWay(x, y int) error {
+	if err := d.onMap(x, y); err != nil {
+		return err
+	}
+	if !d.OnEdge(x, y) {
+		return fmt.Errorf("%d,%d isn't on the edge of the map", x, y)
+	}
+	if _, ok := d.edgeWays[y*d.W+x]; ok {
+		return fmt.Errorf("%d,%d is already a way out", x, y)
+	}
+	side := map[bool]string{true: "N"}[y == 0]
+	in := [2]int{x, y + 1}
+	switch {
+	case y == d.H-1:
+		side, in = "S", [2]int{x, y - 1}
+	case x == 0:
+		side, in = "W", [2]int{x + 1, y}
+	case x == d.W-1:
+		side, in = "E", [2]int{x - 1, y}
+	}
+	switch c := d.At(x, y); {
+	case c == Corridor:
+	case c == Rock && d.At(in[0], in[1]) == Corridor:
+		d.Cells[y*d.W+x] = Corridor
+	default:
+		return fmt.Errorf("%d,%d isn't a corridor on the edge, or rock just outside one", x, y)
+	}
+	room := d.corridorRoom(x, y)
+	if room < 0 {
+		return fmt.Errorf("the corridor at %d,%d doesn't reach a room's door", x, y)
+	}
+	d.Ways = append(d.Ways, Way{Label: d.nextLabel(), Kind: "edge", Room: room + 1, Squares: [][2]int{{x, y}}, Side: side})
 	return nil
+}
+
+// corridorRoom is the index of the nearest room whose door the corridor at
+// x, y leads to, or -1.
+func (d *Dungeon) corridorRoom(x, y int) int {
+	start := y*d.W + x
+	seen := map[int]bool{start: true}
+	queue := []int{start}
+	for len(queue) > 0 {
+		p := queue[0]
+		queue = queue[1:]
+		px, py := p%d.W, p/d.W
+		for _, s := range [][2]int{{1, 0}, {-1, 0}, {0, 1}, {0, -1}} {
+			nx, ny := px+s[0], py+s[1]
+			if nx < 0 || ny < 0 || nx >= d.W || ny >= d.H {
+				continue
+			}
+			q := ny*d.W + nx
+			if seen[q] {
+				continue
+			}
+			seen[q] = true
+			switch d.At(nx, ny) {
+			case Door:
+				return d.owner[q]
+			case Corridor:
+				queue = append(queue, q)
+			}
+		}
+	}
+	return -1
 }
 
 func (d *Dungeon) findWay(label string) (int, error) {

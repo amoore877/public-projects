@@ -192,7 +192,9 @@ go run ./cmd/dungen edit palace.json      # or edit it in the terminal
 - **Room** (A): drag out a new room.
 - **Re-roll area** (Shift+R): drag around rooms to replace them with new ones.
 - **Way** (W): click floor to add stairs, a ladder, a shaft, a trapdoor or a
-  teleport; drag one to move it; delete one from the list with ×.
+  one-way teleport out; a **teleport pair** takes two clicks, one per pad;
+  an **edge exit** goes on a corridor at the map's edge (or the rock just
+  outside one). Drag a way to move it; delete one from the list with ×.
 - Undo and redo work as buttons or with ⌘Z and ⇧⌘Z. A paint stroke undoes in
   one step.
 - Export the map as text or SVG.
@@ -212,8 +214,10 @@ is saved at once; `?` lists the keys.
   the cursor, or `R` re-rolls the rooms inside.
 - `r` re-rolls the corridors of the room under the cursor; `x` deletes the
   way under it, or else the room, after asking.
-- `w` adds a way (stairs, ladder, shaft, trapdoor or teleport); `g` picks
-  one up to move it.
+- `w` adds a way (stairs, ladder, shaft, trapdoor, teleport out, a linked
+  teleport pair, or an edge exit); for a pair, `w 7` puts the first pad
+  under the cursor and `enter` puts the second. `g` picks a way up to move
+  it.
 - `u` and `U` (or `ctrl+r`) undo and redo; `e` exports text or SVG beside
   the map file.
 

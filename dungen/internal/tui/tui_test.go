@@ -548,3 +548,50 @@ func TestStyles(t *testing.T) {
 		t.Error("door text")
 	}
 }
+
+// w 7 places a teleport pair: the first pad here, enter at the second; w 8
+// makes an edge exit; esc cancels a half-placed pair (G34).
+func TestAddTeleportPairAndEdge(t *testing.T) {
+	m, _ := open(t, dungeon.Options{Seed: 3, Rooms: 6, Ways: "edge:2"})
+	d := m.d()
+	free := func(room int) (int, int) {
+		r := d.Rooms[room]
+		for y := r.Y; y < r.Y+r.H; y++ {
+			for x := r.X; x < r.X+r.W; x++ {
+				if _, ok := d.WayAt(x, y); !ok {
+					return x, y
+				}
+			}
+		}
+		return -1, -1
+	}
+	n := len(d.Ways)
+	m.cx, m.cy = free(0)
+	press(m, "w", "7")
+	if m.padA == nil || !strings.Contains(m.status, "First pad here") {
+		t.Fatalf("status %q", m.status)
+	}
+	press(m, "[esc]")
+	if m.padA != nil || !strings.Contains(m.status, "cancelled") {
+		t.Fatalf("esc: %q", m.status)
+	}
+	press(m, "w", "7")
+	m.cx, m.cy = free(2)
+	press(m, "[enter]")
+	if len(m.d().Ways) != n+2 || !strings.Contains(m.status, "Added a teleport pair") {
+		t.Fatalf("pair: %d ways, %q", len(m.d().Ways), m.status)
+	}
+	// An edge exit on an edge way's square once that way is deleted.
+	var edge dungeon.Way
+	for _, w := range m.d().Ways[1:] {
+		if w.Kind == "edge" {
+			edge = w
+		}
+	}
+	m.s.Apply(dungeon.Edit{Op: "delete-way", Label: edge.Label})
+	m.cx, m.cy = edge.Squares[0][0], edge.Squares[0][1]
+	press(m, "w", "8")
+	if !strings.Contains(m.status, "Added edge exit") {
+		t.Errorf("edge: %q", m.status)
+	}
+}
