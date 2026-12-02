@@ -283,6 +283,7 @@ From a usability review of the CLI and both editors; each was the DM's choice.
 - **G30. `-o` protects edited maps.** `-o` refuses to replace an existing dungen map that has notes or edits ("m.json has 2 notes and 1 edit; --force replaces it"); `--force` replaces it. Other files, and maps with neither, are replaced as before. Re-running a remake line was the natural way to "save" and silently threw editor work away.
 - **G31. The format follows `-o`.** Without `--format`, `-o` ending in `.svg`, `.json` or `.txt` picks that format; otherwise text. A `--format` that contradicts a known extension is refused. `-o a.svg` used to write text into it, and `-o a.json` wrote text that `serve` couldn't open.
 - **G32. Flags go before or after the file.** `render`, `serve` and `edit` read flags on either side of `FILE.json` (`dungen serve palace.json --port 9000`); Go's flag package alone stops at the file and the command failed with "give one map file".
+- **G33. One set of keys in both editors.** The terminal editor's letters: `a` adds a room, `R` re-rolls an area, `r` re-rolls a room's corridors, `x` deletes, `w` adds a way, `1`–`9` pick a brush, in one palette order (floor first). The web editor's Delete acts at once and offers Undo on the status line; the terminal still asks y/n, since it has no clickable undo.
 
 ## Build order
 

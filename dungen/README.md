@@ -185,11 +185,12 @@ go run ./cmd/dungen edit palace.json      # or edit it in the terminal
 127.0.0.1, and every change is saved to the file at once.
 
 - **Select** (V): click a room to write its note. Its entry in the key can
-  re-roll its corridors or delete it.
+  re-roll its corridors (R) or delete it (X; the status line offers Undo).
 - **Paint** (P): drag to paint floor, rock (a pillar on a room's floor),
-  corridor, doors, walls, or secret and servants' passages.
-- **Room** (R): drag out a new room.
-- **Re-roll area** (A): drag around rooms to replace them with new ones.
+  corridor, doors, walls, or secret and servants' passages; 1–9 pick the
+  brush, in the same order as the terminal editor.
+- **Room** (A): drag out a new room.
+- **Re-roll area** (Shift+R): drag around rooms to replace them with new ones.
 - **Way** (W): click floor to add stairs, a ladder, a shaft, a trapdoor or a
   teleport; drag one to move it; delete one from the list with ×.
 - Undo and redo work as buttons or with ⌘Z and ⇧⌘Z. A paint stroke undoes in

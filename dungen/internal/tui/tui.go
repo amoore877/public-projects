@@ -20,7 +20,8 @@ import (
 )
 
 // Palette is the order of the paint brushes, picked with 1 to 9.
-var Palette = []string{"rock", "floor", "corridor", "door", "wall", "tunnel", "secret-door", "service", "service-door"}
+// Floor comes first, as in the web editor (G33).
+var Palette = []string{"floor", "rock", "corridor", "door", "wall", "tunnel", "secret-door", "service", "service-door"}
 
 // WayKinds are the ways w can add, picked with 1 to 6.
 var WayKinds = []string{"stairs-down", "stairs-up", "ladder", "shaft", "trapdoor", "teleport-out"}

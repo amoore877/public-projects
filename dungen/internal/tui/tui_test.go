@@ -104,7 +104,7 @@ func TestViewShowsRoomUnderCursor(t *testing.T) {
 	d := m.d()
 	e := d.Rooms[d.Entrance]
 	got := screen(m)
-	for _, want := range []string{"map.json · dungen · seed 3", "Room " + strconv.Itoa(e.Num), "entrance", "Note: (no note", "Brush 1: rock", "? help"} {
+	for _, want := range []string{"map.json · dungen · seed 3", "Room " + strconv.Itoa(e.Num), "entrance", "Note: (no note", "Brush 1: floor", "? help"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("screen lacks %q:\n%s", want, got)
 		}
@@ -222,7 +222,7 @@ func TestPainting(t *testing.T) {
 		t.Fatal("esc didn't cancel")
 	}
 	// Floor can't go on rock outside a room, so none of this is made.
-	press(m, "2", "b", "[right]", "[enter]")
+	press(m, "1", "b", "[right]", "[enter]") // 1 is floor (G33)
 	if !m.bad || !strings.Contains(m.status, "Painted nothing") {
 		t.Fatalf("status %q", m.status)
 	}
@@ -235,7 +235,7 @@ func TestPainting(t *testing.T) {
 		t.Fatalf("status %q", m.status)
 	}
 	m.cx, m.cy = x+5, y+3
-	press(m, "2", "[space]")
+	press(m, "1", "[space]")
 	if !m.bad {
 		t.Fatalf("painting floor on rock: %q", m.status)
 	}

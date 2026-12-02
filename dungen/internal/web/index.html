@@ -41,6 +41,7 @@ button:not(:disabled):hover, .btn:hover { border-color: var(--accent); }
 button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
 #status { color: var(--muted); font-size: 13px; min-width: 9em; }
 #status.error { color: var(--error); }
+#status button.link { background: none; border: 0; padding: 0; color: inherit; text-decoration: underline; cursor: pointer; font: inherit; }
 #toolbar {
   display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center;
   padding: 8px 16px; border-bottom: 1px solid var(--line); background: var(--panel);
@@ -98,8 +99,8 @@ ul.lines button { font-size: 11px; padding: 0 6px; }
   <div class="tools" id="toolbtns">
     <button data-tool="select" title="Select a room (V)">Select</button>
     <button data-tool="paint" title="Paint squares (P)">Paint</button>
-    <button data-tool="room" title="Draw a room (R)">Room</button>
-    <button data-tool="area" title="Re-roll the rooms in an area (A)">Re-roll area</button>
+    <button data-tool="room" title="Draw a room (A)">Room</button>
+    <button data-tool="area" title="Re-roll the rooms in an area (Shift+R)">Re-roll area</button>
     <button data-tool="way" title="Add or move a way (W)">Way</button>
   </div>
   <div class="tools" id="opts"></div>
@@ -127,8 +128,8 @@ const CELLS = [
 ];
 const WAY_KINDS = ["stairs-down", "stairs-up", "ladder", "shaft", "trapdoor", "teleport-out"];
 const HINTS = {
-  select: "Click a room to write its note, re-roll it or delete it.",
-  paint: "Click or drag to paint. Room floors take floor or rock (a pillar); walls take wall or doors.",
+  select: "Click a room to write its note, re-roll it (R) or delete it (X).",
+  paint: "Click or drag to paint (1–9 pick the brush). Room floors take floor or rock (a pillar); walls take wall or doors.",
   room: "Drag out the new room's floor.",
   area: "Drag around rooms to replace them with new ones.",
   way: "Click floor to add a way; drag a way to move it.",
@@ -138,9 +139,16 @@ let drag = null;
 const $ = (id) => document.getElementById(id);
 const seed = () => Math.floor(Math.random() * 2 ** 32);
 
-function setStatus(text, error) {
+function setStatus(text, error, action) {
   $("status").textContent = text;
   $("status").className = error ? "error" : "";
+  if (action) { // e.g. "Deleted room 3 · Undo" (G33)
+    const b = document.createElement("button");
+    b.className = "link";
+    b.textContent = action.label;
+    b.addEventListener("click", action.run);
+    $("status").append(" · ", b);
+  }
 }
 
 async function call(path, body) {
@@ -247,12 +255,22 @@ function buildRooms() {
     const del = document.createElement("button");
     del.className = "del";
     del.textContent = "Delete room";
-    del.addEventListener("click", () => { selected = 0; edit({ op: "delete-room", room: i + 1 }); });
+    del.addEventListener("click", () => deleteRoom(i + 1));
     acts.append(reroll, del);
     el.append(info, ta, acts);
     el.addEventListener("click", (e) => { if (e.target === el || e.target.closest(".info")) select(i + 1, true); });
     return el;
   }));
+}
+
+// deleteRoom deletes at once and offers Undo on the status line, like the
+// terminal editor's x but without a question (G33).
+async function deleteRoom(num) {
+  if (!state || num < 1 || num > state.rooms.length || num === state.entrance) return;
+  selected = 0;
+  if (await edit({ op: "delete-room", room: num })) {
+    setStatus("Deleted room " + num, false, { label: "Undo", run: () => call("/api/undo") });
+  }
 }
 
 function select(num, focus) {
@@ -428,7 +446,7 @@ function setTool(t) {
       b.className = "swatch" + (name === cell ? " on" : "");
       const i = document.createElement("i");
       i.style.background = colour;
-      b.append(i, document.createTextNode(name));
+      b.append(i, document.createTextNode((CELLS.findIndex((c) => c[0] === name) + 1) + " " + name));
       b.addEventListener("click", () => { cell = name; setTool("paint"); });
       opts.append(b);
     }
@@ -453,7 +471,13 @@ document.addEventListener("keydown", (e) => {
     if ((k === "z" && e.shiftKey) || k === "y") { e.preventDefault(); if (state && state.canRedo) call("/api/redo"); }
     return;
   }
-  const keys = { v: "select", p: "paint", r: "room", a: "area", w: "way" };
+  // The terminal editor's letters (G33): a adds a room, R re-rolls an area,
+  // r re-rolls the selected room's corridors, x deletes it, 1–9 pick a brush.
+  if (e.key === "R") { setTool("area"); return; }
+  if (k === "r" && selected && !(state && state.saffron)) { edit({ op: "reroll-room", room: selected, seed: seed() }); return; }
+  if (k === "x" && selected) { deleteRoom(selected); return; }
+  if (/^[1-9]$/.test(e.key) && CELLS[+e.key - 1]) { cell = CELLS[+e.key - 1][0]; setTool("paint"); return; }
+  const keys = { v: "select", p: "paint", a: "room", w: "way" };
   if (keys[k]) setTool(keys[k]);
 });
 
