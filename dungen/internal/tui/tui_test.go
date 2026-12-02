@@ -609,3 +609,37 @@ func TestAddTeleportPairAndEdge(t *testing.T) {
 		t.Errorf("edge: %q", m.status)
 	}
 }
+
+// A stroke is painted, not dropped, when tab jumps away or q quits; space
+// during a stroke says what's going on; m again moves the mark.
+func TestStrokeIsKeptAndMarkMoves(t *testing.T) {
+	m, path := open(t, dungeon.Options{Seed: 3})
+	r := m.d().Rooms[0]
+	m.cx, m.cy = r.X, r.Y
+	press(m, "2", "b", "[right]")
+	press(m, "[space]")
+	if !strings.Contains(m.status, "Painting a stroke") {
+		t.Errorf("space mid-stroke: %q", m.status)
+	}
+	press(m, "[tab]")
+	if m.stroke != nil || !strings.Contains(m.status, "Painted 2 squares of rock") {
+		t.Fatalf("tab mid-stroke: %q", m.status)
+	}
+	m.cx, m.cy = r.X, r.Y+1
+	press(m, "b", "[right]")
+	if _, cmd := m.Update(key("q")); cmd == nil {
+		t.Fatal("q should still quit")
+	}
+	back, _ := edit.Open(path)
+	if back.Map.At(r.X+1, r.Y+1) != dungeon.Rock {
+		t.Error("q mid-stroke dropped the stroke")
+	}
+
+	m.cx, m.cy = 5, 5
+	press(m, "m")
+	m.cx, m.cy = 7, 8
+	press(m, "m")
+	if m.mark == nil || *m.mark != [2]int{7, 8} || !strings.Contains(m.status, "Moved the mark") {
+		t.Errorf("second m: mark %v status %q", m.mark, m.status)
+	}
+}

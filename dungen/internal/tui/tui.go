@@ -121,6 +121,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.mode = normal
 		default:
 			if k == "q" {
+				if m.stroke != nil {
+					m.finishStroke() // paint what was stroked, then quit
+				}
 				return m, tea.Quit
 			}
 			m.key(k)
@@ -158,6 +161,8 @@ func (m *Model) key(k string) {
 	case "space":
 		if m.stroke == nil {
 			m.do(dungeon.Edit{Op: "paint", X: m.cx, Y: m.cy, Cell: Palette[m.brush]}, "Painted "+Palette[m.brush])
+		} else {
+			m.say("Painting a stroke: move to paint, b or enter to finish, esc to cancel")
 		}
 	case "b":
 		if m.stroke == nil {
@@ -171,8 +176,8 @@ func (m *Model) key(k string) {
 			m.mark = &[2]int{m.cx, m.cy}
 			m.say("Marked a corner: move to the other, then a to add a room or R to re-roll the rooms inside")
 		} else {
-			m.mark = nil
-			m.say("Mark cleared")
+			m.mark = &[2]int{m.cx, m.cy} // m again moves the mark; esc clears it
+			m.say("Moved the mark here: esc clears it")
 		}
 	case "a":
 		if m.mark == nil {
@@ -336,8 +341,10 @@ func (m *Model) nextRoom(forward bool) {
 	} else {
 		i--
 	}
+	if m.stroke != nil {
+		m.finishStroke() // paint what was stroked before jumping away
+	}
 	m.cx, m.cy = d.Rooms[i].Center()
-	m.stroke = nil
 }
 
 // finishStroke paints the stroke's squares as one undo step.

@@ -349,7 +349,7 @@ Moving
 Rooms and notes
   enter                 write the note for the room under the cursor
                         (enter saves, esc cancels, ctrl+u clears)
-  m                     mark a corner; m again clears it
+  m                     mark a corner; m again moves it, esc clears it
   a                     add a room whose floor runs from the mark to here
   x                     delete the way, or else the room, under the cursor
   r                     re-roll the corridors of the room under the cursor
