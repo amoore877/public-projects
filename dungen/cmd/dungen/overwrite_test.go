@@ -103,3 +103,23 @@ func TestFormatFromExtension(t *testing.T) {
 		t.Error("stdout default should be text")
 	}
 }
+
+// Flags may come after the file name (G32).
+func TestFlagsAfterFile(t *testing.T) {
+	dir := t.TempDir()
+	m := filepath.Join(dir, "m.json")
+	call("--seed", "2", "-o", m)
+	svg := filepath.Join(dir, "m.svg")
+	if code, _, e := call("render", m, "--format", "svg", "-o", svg); code != 0 {
+		t.Fatalf("render FILE flags: %s", e)
+	}
+	if data, _ := os.ReadFile(svg); !strings.HasPrefix(string(data), "<svg") {
+		t.Error("not SVG")
+	}
+	if code, _, e := call("render", m, "extra.json"); code != 2 || !strings.Contains(e, "give one map file") {
+		t.Errorf("two files: code %d %s", code, e)
+	}
+	if code, _, e := call("--seed", "2", "stray"); code != 2 || !strings.Contains(e, `unexpected argument "stray"`) {
+		t.Errorf("stray: code %d %s", code, e)
+	}
+}

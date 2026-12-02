@@ -198,6 +198,11 @@ func TestServe(t *testing.T) {
 	if code != 0 || got == nil || !strings.Contains(out, "Editing "+path+" at http://127.0.0.1:") {
 		t.Fatalf("serve: %d %q %q", code, out, errOut)
 	}
+	// The port may follow the file too (G32).
+	got = nil
+	if code, out, errOut := call("serve", path, "--port", "0"); code != 0 || got == nil || !strings.Contains(out, "Editing "+path) {
+		t.Fatalf("serve FILE --port: %d %q %q", code, out, errOut)
+	}
 	serveHTTP = func(ln net.Listener, h http.Handler) error { ln.Close(); return errors.New("boom") }
 	if code, _, errOut := call("serve", "--port", "0", path); code != 1 || !strings.Contains(errOut, "boom") {
 		t.Errorf("serve error: %d %q", code, errOut)

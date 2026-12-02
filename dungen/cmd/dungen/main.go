@@ -61,19 +61,28 @@ func outputFlags(fs *flag.FlagSet) output {
 	}
 }
 
-func parse(fs *flag.FlagSet, args []string, usage string, stderr io.Writer) (ok bool, code int) {
+// parse reads flags given before or after the positional arguments (G32),
+// which it returns: Go's flag package alone stops at the first file name,
+// so "dungen render m.json --format svg" used to fail.
+func parse(fs *flag.FlagSet, args []string, usage string, stderr io.Writer) (pos []string, ok bool, code int) {
 	fs.SetOutput(stderr)
 	fs.Usage = func() {
 		fmt.Fprintln(stderr, "usage: "+usage)
 		fs.PrintDefaults()
 	}
-	if err := fs.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return false, 0
+	for {
+		if err := fs.Parse(args); err != nil {
+			if errors.Is(err, flag.ErrHelp) {
+				return nil, false, 0
+			}
+			return nil, false, 2
 		}
-		return false, 2
+		if fs.NArg() == 0 {
+			return pos, true, 0
+		}
+		pos = append(pos, fs.Arg(0))
+		args = fs.Args()[1:]
 	}
-	return true, 0
 }
 
 func runGenerate(args []string, stdout, stderr io.Writer) int {
@@ -113,11 +122,12 @@ func runGenerate(args []string, stdout, stderr io.Writer) int {
 	fs.StringVar(&o.Symmetry, "symmetry", "none", "none, mirror-x (left-right), mirror-y (top-bottom), quad, rot2 or rot4 (needs a square map)")
 	scale := fs.Int("scale", 5, "feet per square in the key (0 for squares)")
 	out := outputFlags(fs)
-	if ok, code := parse(fs, args, "dungen [flags]\n       dungen render [flags] FILE.json\n       dungen serve [--port N] FILE.json\n       dungen edit FILE.json", stderr); !ok {
+	pos, ok, code := parse(fs, args, "dungen [flags]\n       dungen render [flags] FILE.json\n       dungen serve [--port N] FILE.json\n       dungen edit FILE.json", stderr)
+	if !ok {
 		return code
 	}
-	if fs.NArg() > 0 {
-		fmt.Fprintf(stderr, "dungen: unexpected argument %q\n", fs.Arg(0))
+	if len(pos) > 0 {
+		fmt.Fprintf(stderr, "dungen: unexpected argument %q\n", pos[0])
 		return 2
 	}
 	if *seed == "" {
@@ -166,13 +176,15 @@ func runRender(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("dungen render", flag.ContinueOnError)
 	scale := fs.Int("scale", -1, "feet per square in the key (default the file's)")
 	out := outputFlags(fs)
-	if ok, code := parse(fs, args, "dungen render [flags] FILE.json", stderr); !ok {
+	pos, ok, code := parse(fs, args, "dungen render [flags] FILE.json", stderr)
+	if !ok {
 		return code
 	}
-	if fs.NArg() != 1 {
+	if len(pos) != 1 {
 		fmt.Fprintln(stderr, "dungen render: give one map file")
 		return 2
 	}
+	file := pos[0]
 	if !resolveFormat(out, stderr) {
 		return 2
 	}
@@ -186,14 +198,14 @@ func runRender(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "dungen: scale can't be negative")
 		return 2
 	}
-	data, err := os.ReadFile(fs.Arg(0))
+	data, err := os.ReadFile(file)
 	if err != nil {
 		fmt.Fprintln(stderr, "dungen:", err)
 		return 1
 	}
 	d, fileScale, err := dungeon.Load(data)
 	if err != nil {
-		fmt.Fprintf(stderr, "dungen: %s: %v\n", fs.Arg(0), err)
+		fmt.Fprintf(stderr, "dungen: %s: %v\n", file, err)
 		return 1
 	}
 	if !scaleSet {
@@ -310,20 +322,22 @@ var serveHTTP = func(ln net.Listener, h http.Handler) error { return http.Serve(
 func runServe(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("dungen serve", flag.ContinueOnError)
 	port := fs.Int("port", 8077, "port on 127.0.0.1 to serve the editor on (0 for any free one)")
-	if ok, code := parse(fs, args, "dungen serve [--port N] FILE.json", stderr); !ok {
+	pos, ok, code := parse(fs, args, "dungen serve [--port N] FILE.json", stderr)
+	if !ok {
 		return code
 	}
-	if fs.NArg() != 1 {
+	if len(pos) != 1 {
 		fmt.Fprintln(stderr, "dungen serve: give one map file; make one with --format json -o FILE.json")
 		return 2
 	}
+	file := pos[0]
 	if *port < 0 || *port > 65535 {
 		fmt.Fprintf(stderr, "dungen serve: port %d: must be 0 to 65535\n", *port)
 		return 2
 	}
-	s, err := edit.Open(fs.Arg(0))
+	s, err := edit.Open(file)
 	if err != nil {
-		fmt.Fprintf(stderr, "dungen: %s: %v\n", fs.Arg(0), err)
+		fmt.Fprintf(stderr, "dungen: %s: %v\n", file, err)
 		return 1
 	}
 	ln, err := net.Listen("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(*port)))
@@ -332,7 +346,7 @@ func runServe(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	defer ln.Close()
-	fmt.Fprintf(stdout, "Editing %s at http://%s/ (Ctrl-C to stop; every change is saved)\n", fs.Arg(0), ln.Addr())
+	fmt.Fprintf(stdout, "Editing %s at http://%s/ (Ctrl-C to stop; every change is saved)\n", file, ln.Addr())
 	if err := serveHTTP(ln, web.New(s)); err != nil && !errors.Is(err, net.ErrClosed) {
 		fmt.Fprintln(stderr, "dungen:", err)
 		return 1
@@ -349,16 +363,18 @@ var runTUI = func(m tea.Model) error {
 // runEdit opens a saved map in the terminal editor (G18).
 func runEdit(args []string, stderr io.Writer) int {
 	fs := flag.NewFlagSet("dungen edit", flag.ContinueOnError)
-	if ok, code := parse(fs, args, "dungen edit FILE.json", stderr); !ok {
+	pos, ok, code := parse(fs, args, "dungen edit FILE.json", stderr)
+	if !ok {
 		return code
 	}
-	if fs.NArg() != 1 {
+	if len(pos) != 1 {
 		fmt.Fprintln(stderr, "dungen edit: give one map file; make one with --format json -o FILE.json")
 		return 2
 	}
-	s, err := edit.Open(fs.Arg(0))
+	file := pos[0]
+	s, err := edit.Open(file)
 	if err != nil {
-		fmt.Fprintf(stderr, "dungen: %s: %v\n", fs.Arg(0), err)
+		fmt.Fprintf(stderr, "dungen: %s: %v\n", file, err)
 		return 1
 	}
 	if err := runTUI(tui.New(s)); err != nil {
