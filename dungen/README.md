@@ -176,8 +176,7 @@ that made the map; doors and depths in it are worked out again on load.
 ## Editing
 
 ```bash
-go run ./cmd/dungen --style palace --seed 4 --format json -o palace.json
-go run ./cmd/dungen serve palace.json     # then open http://127.0.0.1:8077/
+go run ./cmd/dungen serve palace.json --style palace --seed 4   # makes palace.json, then open http://127.0.0.1:8077/
 go run ./cmd/dungen edit palace.json      # or edit it in the terminal
 ```
 
@@ -185,6 +184,10 @@ go run ./cmd/dungen edit palace.json      # or edit it in the terminal
 > check whether it changed since it was opened. Don't edit the JSON by hand,
 > or run `serve` and `edit` on the same file, while an editor has it open:
 > the editor's next change overwrites the other one's.
+
+Given a file that doesn't exist yet, `serve` and `edit` make it from the
+same flags as generating (a random seed by default) and print its remake
+line. Generate flags with a file that already exists are refused.
 
 `dungen serve` opens a saved map in a local web editor. It answers only on
 127.0.0.1, and every change is saved to the file at once.

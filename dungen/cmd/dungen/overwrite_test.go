@@ -1,10 +1,14 @@
 package main
 
 import (
+	"net"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/amoore877/public-projects/dungen/internal/dungeon"
 	"github.com/amoore877/public-projects/dungen/internal/edit"
@@ -121,5 +125,39 @@ func TestFlagsAfterFile(t *testing.T) {
 	}
 	if code, _, e := call("--seed", "2", "stray"); code != 2 || !strings.Contains(e, `unexpected argument "stray"`) {
 		t.Errorf("stray: code %d %s", code, e)
+	}
+}
+
+// edit and serve make a missing file from the generate flags and open it;
+// generate flags with an existing file are refused (G36).
+func TestEditMakesMissingFile(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "crypt.json")
+	old := runTUI
+	t.Cleanup(func() { runTUI = old })
+	opened := false
+	runTUI = func(m tea.Model) error { opened = true; return nil }
+	code, _, e := call("edit", path, "--style", "crypt", "--seed", "4")
+	if code != 0 || !opened || !strings.Contains(e, "Made "+path+": dungen --seed 4") {
+		t.Fatalf("edit new: %d %q", code, e)
+	}
+	_, want, _ := call("--style", "crypt", "--seed", "4", "--format", "json")
+	if got, _ := os.ReadFile(path); string(got) != want {
+		t.Error("the made file differs from generating with the same flags")
+	}
+	code, _, e = call("edit", path, "--seed", "5")
+	if code != 2 || !strings.Contains(e, "crypt.json exists; --seed only make a new file") {
+		t.Errorf("flags with an existing file: %d %q", code, e)
+	}
+	// serve makes one too, with a random seed and no flags at all.
+	oldServe := serveHTTP
+	t.Cleanup(func() { serveHTTP = oldServe })
+	serveHTTP = func(ln net.Listener, h http.Handler) error { ln.Close(); return nil }
+	fresh := filepath.Join(dir, "fresh.json")
+	if code, _, e := call("serve", "--port", "0", fresh); code != 0 || !strings.Contains(e, "Made "+fresh) {
+		t.Fatalf("serve new: %d %q", code, e)
+	}
+	if _, err := os.Stat(fresh); err != nil {
+		t.Error(err)
 	}
 }

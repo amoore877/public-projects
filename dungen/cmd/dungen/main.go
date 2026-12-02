@@ -92,35 +92,7 @@ func runGenerate(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 	fs := flag.NewFlagSet("dungen", flag.ContinueOnError)
-	fs.String("style", "", "a preset: "+styleNames()+"; flags given with it win")
-	var o dungeon.Options
-	seed := fs.String("seed", "", "seed; the same seed and options give the same map (default random)")
-	fs.IntVar(&o.Width, "width", 60, "map width in squares")
-	fs.IntVar(&o.Height, "height", 30, "map height in squares")
-	fs.IntVar(&o.Rooms, "rooms", 8, "number of rooms")
-	fs.IntVar(&o.Loops, "loops", 0, "extra corridors that make loops (default rooms/4, -1 for none)")
-	fs.IntVar(&o.MinRoom, "min", 0, "smallest room side in squares (default 3, or from --size)")
-	fs.IntVar(&o.MaxRoom, "max", 0, "largest room side in squares (default 10, or from --size)")
-	fs.StringVar(&o.Size, "size", "", "small, medium or large: sets --min, --max and --fill unless given")
-	fs.Float64Var(&o.Fill, "fill", 0, "0..1: how much of its area each room takes (default 0: random)")
-	fs.StringVar(&o.Aspect, "aspect", "any", "room shape: any, square, wide, tall, or a width÷height ratio like 1.5")
-	fs.Float64Var(&o.Hub, "hub", 0, "-1..1: big rooms in the middle (> 0) or at the edges (< 0)")
-	fs.StringVar(&o.HubFrom, "hub-from", "center", "where --hub measures from: center, or back (the top, away from the entrance)")
-	winding := fs.Float64("winding", 0.2, "0..1: 0 straight shots, 1 meandering switchbacks")
-	merge := fs.Float64("merge", 0.8, "0..1: how much corridors share routes; lower gives each link its own passage")
-	fs.IntVar(&o.DeadEnds, "deadends", 0, "short spurs that lead nowhere")
-	connect := fs.Float64("connect", -1, "0..1: share of neighbouring rooms joined beyond a tree, instead of --loops (default unset)")
-	fs.IntVar(&o.Shortcuts, "shortcuts", 0, "secret passages from the deepest rooms back to a room 2–3 in from the entrance")
-	fs.Float64Var(&o.Service, "service", 0, "0..1: share of rooms close on the map but far apart by corridor that get a servants' passage")
-	fs.StringVar(&o.Entrance, "entrance", "edge", "edge (the room nearest the bottom edge), room:N, an in-room kind like shaft, or room:N:KIND")
-	fs.StringVar(&o.Ways, "ways", "", "more ways in and out, like edge:2,stairs-down,ladder,shaft,trapdoor,teleport,teleport-out")
-	fs.StringVar(&o.Layout, "layout", "rooms", "rooms (joined by corridors) or saffron-city (joined only by teleport pads)")
-	oneWay := fs.Float64("one-way", 0.1, "saffron-city: 0..1, share of pad links that go one way only")
-	fs.IntVar(&o.TrapPads, "trap-pads", 0, "saffron-city: one-way pads from the deepest rooms back to the entrance")
-	fs.StringVar(&o.Shape, "shape", "rect", "outline the rooms keep inside: rect, circle, triangle, diamond, hexagon, octagon, cross, or poly:N")
-	strict := fs.Float64("strict", 1, "0..1: how strictly rooms and corridors keep inside --shape, and how exact --symmetry is")
-	fs.StringVar(&o.Symmetry, "symmetry", "none", "none, mirror-x (left-right), mirror-y (top-bottom), quad, rot2 or rot4 (needs a square map)")
-	scale := fs.Int("scale", 5, "feet per square in the key (0 for squares)")
+	g := generateFlags(fs)
 	out := outputFlags(fs)
 	pos, ok, code := parse(fs, args, "dungen [flags]\n       dungen render [flags] FILE.json\n       dungen serve [--port N] FILE.json\n       dungen edit FILE.json", stderr)
 	if !ok {
@@ -130,36 +102,9 @@ func runGenerate(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "dungen: unexpected argument %q\n", pos[0])
 		return 2
 	}
-	if *seed == "" {
-		o.Seed = randomSeed()
-	} else if s, err := strconv.ParseUint(*seed, 10, 64); err != nil {
-		fmt.Fprintf(stderr, "dungen: seed %q: must be a whole number\n", *seed)
-		return 2
-	} else {
-		o.Seed = s
-	}
-	// Options that weren't given are left for their layout's defaults, so
-	// saffron-city can refuse corridor options only when they're asked for.
-	given := map[string]bool{}
-	fs.Visit(func(f *flag.Flag) { given[f.Name] = true })
-	if given["winding"] {
-		o.Winding = winding
-	}
-	if given["merge"] {
-		o.Merge = merge
-	}
-	if given["strict"] {
-		o.Strict = strict
-	}
-	if given["one-way"] {
-		o.OneWay = oneWay
-	}
-	if given["connect"] {
-		o.Connect = connect
-	}
-	if *scale < 0 {
-		fmt.Fprintln(stderr, "dungen: scale can't be negative")
-		return 2
+	o, scale, code := g.options(fs, stderr)
+	if code >= 0 {
+		return code
 	}
 	if !resolveFormat(out, stderr) {
 		return 2
@@ -169,7 +114,106 @@ func runGenerate(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "dungen:", err)
 		return 1
 	}
-	return write(d, render.Style{Scale: *scale, Depth: *out.depth}, out, stdout, stderr)
+	return write(d, render.Style{Scale: scale, Depth: *out.depth}, out, stdout, stderr)
+}
+
+// genFlags are the flags that make a map, shared by generating and by
+// edit and serve creating a file that doesn't exist yet (G36).
+type genFlags struct {
+	o                                       dungeon.Options
+	seed                                    *string
+	winding, merge, connect, oneWay, strict *float64
+	scale                                   *int
+	names                                   map[string]bool // every flag defined here
+}
+
+func generateFlags(fs *flag.FlagSet) *genFlags {
+	g := &genFlags{}
+	before := map[string]bool{}
+	fs.VisitAll(func(f *flag.Flag) { before[f.Name] = true })
+	fs.String("style", "", "a preset: "+styleNames()+"; flags given with it win")
+	g.seed = fs.String("seed", "", "seed; the same seed and options give the same map (default random)")
+	fs.IntVar(&g.o.Width, "width", 60, "map width in squares")
+	fs.IntVar(&g.o.Height, "height", 30, "map height in squares")
+	fs.IntVar(&g.o.Rooms, "rooms", 8, "number of rooms")
+	fs.IntVar(&g.o.Loops, "loops", 0, "extra corridors that make loops (default rooms/4, -1 for none)")
+	fs.IntVar(&g.o.MinRoom, "min", 0, "smallest room side in squares (default 3, or from --size)")
+	fs.IntVar(&g.o.MaxRoom, "max", 0, "largest room side in squares (default 10, or from --size)")
+	fs.StringVar(&g.o.Size, "size", "", "small, medium or large: sets --min, --max and --fill unless given")
+	fs.Float64Var(&g.o.Fill, "fill", 0, "0..1: how much of its area each room takes (default 0: random)")
+	fs.StringVar(&g.o.Aspect, "aspect", "any", "room shape: any, square, wide, tall, or a width÷height ratio like 1.5")
+	fs.Float64Var(&g.o.Hub, "hub", 0, "-1..1: big rooms in the middle (> 0) or at the edges (< 0)")
+	fs.StringVar(&g.o.HubFrom, "hub-from", "center", "where --hub measures from: center, or back (the top, away from the entrance)")
+	g.winding = fs.Float64("winding", 0.2, "0..1: 0 straight shots, 1 meandering switchbacks")
+	g.merge = fs.Float64("merge", 0.8, "0..1: how much corridors share routes; lower gives each link its own passage")
+	fs.IntVar(&g.o.DeadEnds, "deadends", 0, "short spurs that lead nowhere")
+	g.connect = fs.Float64("connect", -1, "0..1: share of neighbouring rooms joined beyond a tree, instead of --loops (default unset)")
+	fs.IntVar(&g.o.Shortcuts, "shortcuts", 0, "secret passages from the deepest rooms back to a room 2–3 in from the entrance")
+	fs.Float64Var(&g.o.Service, "service", 0, "0..1: share of rooms close on the map but far apart by corridor that get a servants' passage")
+	fs.StringVar(&g.o.Entrance, "entrance", "edge", "edge (the room nearest the bottom edge), room:N, an in-room kind like shaft, or room:N:KIND")
+	fs.StringVar(&g.o.Ways, "ways", "", "more ways in and out, like edge:2,stairs-down,ladder,shaft,trapdoor,teleport,teleport-out")
+	fs.StringVar(&g.o.Layout, "layout", "rooms", "rooms (joined by corridors) or saffron-city (joined only by teleport pads)")
+	g.oneWay = fs.Float64("one-way", 0.1, "saffron-city: 0..1, share of pad links that go one way only")
+	fs.IntVar(&g.o.TrapPads, "trap-pads", 0, "saffron-city: one-way pads from the deepest rooms back to the entrance")
+	fs.StringVar(&g.o.Shape, "shape", "rect", "outline the rooms keep inside: rect, circle, triangle, diamond, hexagon, octagon, cross, or poly:N")
+	g.strict = fs.Float64("strict", 1, "0..1: how strictly rooms and corridors keep inside --shape, and how exact --symmetry is")
+	fs.StringVar(&g.o.Symmetry, "symmetry", "none", "none, mirror-x (left-right), mirror-y (top-bottom), quad, rot2 or rot4 (needs a square map)")
+	g.scale = fs.Int("scale", 5, "feet per square in the key (0 for squares)")
+	g.names = map[string]bool{}
+	fs.VisitAll(func(f *flag.Flag) {
+		if !before[f.Name] {
+			g.names[f.Name] = true
+		}
+	})
+	return g
+}
+
+// given lists the generate flags set on the command line.
+func (g *genFlags) given(fs *flag.FlagSet) []string {
+	var out []string
+	fs.Visit(func(f *flag.Flag) {
+		if g.names[f.Name] {
+			out = append(out, "--"+f.Name)
+		}
+	})
+	return out
+}
+
+// options turns the parsed flags into Options and a key scale; code is -1
+// when they're fine, else the exit code (the problem already printed).
+func (g *genFlags) options(fs *flag.FlagSet, stderr io.Writer) (o dungeon.Options, scale, code int) {
+	if *g.seed == "" {
+		g.o.Seed = randomSeed()
+	} else if s, err := strconv.ParseUint(*g.seed, 10, 64); err != nil {
+		fmt.Fprintf(stderr, "dungen: seed %q: must be a whole number\n", *g.seed)
+		return dungeon.Options{}, 0, 2
+	} else {
+		g.o.Seed = s
+	}
+	// Options that weren't given are left for their layout's defaults, so
+	// saffron-city can refuse corridor options only when they're asked for.
+	given := map[string]bool{}
+	fs.Visit(func(f *flag.Flag) { given[f.Name] = true })
+	if given["winding"] {
+		g.o.Winding = g.winding
+	}
+	if given["merge"] {
+		g.o.Merge = g.merge
+	}
+	if given["strict"] {
+		g.o.Strict = g.strict
+	}
+	if given["one-way"] {
+		g.o.OneWay = g.oneWay
+	}
+	if given["connect"] {
+		g.o.Connect = g.connect
+	}
+	if *g.scale < 0 {
+		fmt.Fprintln(stderr, "dungen: scale can't be negative")
+		return dungeon.Options{}, 0, 2
+	}
+	return g.o, *g.scale, -1
 }
 
 func runRender(args []string, stdout, stderr io.Writer) int {
@@ -320,14 +364,20 @@ var serveHTTP = func(ln net.Listener, h http.Handler) error { return http.Serve(
 
 // runServe opens a saved map in the web editor, on 127.0.0.1 only (G21).
 func runServe(args []string, stdout, stderr io.Writer) int {
+	args, err := expandStyle(args)
+	if err != nil {
+		fmt.Fprintln(stderr, "dungen:", err)
+		return 2
+	}
 	fs := flag.NewFlagSet("dungen serve", flag.ContinueOnError)
 	port := fs.Int("port", 8077, "port on 127.0.0.1 to serve the editor on (0 for any free one)")
-	pos, ok, code := parse(fs, args, "dungen serve [--port N] FILE.json", stderr)
+	g := generateFlags(fs)
+	pos, ok, code := parse(fs, args, "dungen serve [--port N] FILE.json [generate flags, to make FILE if it doesn't exist]", stderr)
 	if !ok {
 		return code
 	}
 	if len(pos) != 1 {
-		fmt.Fprintln(stderr, "dungen serve: give one map file; make one with --format json -o FILE.json")
+		fmt.Fprintln(stderr, "dungen serve: give one map file (a new name makes it)")
 		return 2
 	}
 	file := pos[0]
@@ -335,10 +385,9 @@ func runServe(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "dungen serve: port %d: must be 0 to 65535\n", *port)
 		return 2
 	}
-	s, err := edit.Open(file)
-	if err != nil {
-		fmt.Fprintf(stderr, "dungen: %s: %v\n", file, err)
-		return 1
+	s, code := openOrCreate(fs, g, file, stderr)
+	if s == nil {
+		return code
 	}
 	ln, err := net.Listen("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(*port)))
 	if err != nil {
@@ -354,6 +403,44 @@ func runServe(args []string, stdout, stderr io.Writer) int {
 	return 0
 }
 
+// openOrCreate opens the map at path for editing. If there's no file there
+// it generates one from the generate flags (random seed by default) and saves
+// it first; generate flags with an existing file are refused, so they never
+// look as if they did something (G36). A nil session comes with an exit code.
+func openOrCreate(fs *flag.FlagSet, g *genFlags, path string, stderr io.Writer) (*edit.Session, int) {
+	if _, err := os.Stat(path); err == nil {
+		if given := g.given(fs); len(given) > 0 {
+			fmt.Fprintf(stderr, "dungen: %s exists; %s only make a new file\n", path, strings.Join(given, ", "))
+			return nil, 2
+		}
+		s, err := edit.Open(path)
+		if err != nil {
+			fmt.Fprintf(stderr, "dungen: %s: %v\n", path, err)
+			return nil, 1
+		}
+		return s, 0
+	} else if !errors.Is(err, os.ErrNotExist) {
+		fmt.Fprintln(stderr, "dungen:", err)
+		return nil, 1
+	}
+	o, scale, code := g.options(fs, stderr)
+	if code >= 0 {
+		return nil, code
+	}
+	d, err := dungeon.Generate(o)
+	if err != nil {
+		fmt.Fprintln(stderr, "dungen:", err)
+		return nil, 1
+	}
+	s := edit.New(d, scale, path)
+	if err := s.Save(); err != nil {
+		fmt.Fprintln(stderr, "dungen:", err)
+		return nil, 1
+	}
+	fmt.Fprintf(stderr, "Made %s: %s\n", path, d.Command(scale))
+	return s, 0
+}
+
 // runTUI is swapped in tests.
 var runTUI = func(m tea.Model) error {
 	_, err := tea.NewProgram(m).Run()
@@ -362,20 +449,25 @@ var runTUI = func(m tea.Model) error {
 
 // runEdit opens a saved map in the terminal editor (G18).
 func runEdit(args []string, stderr io.Writer) int {
+	args, err := expandStyle(args)
+	if err != nil {
+		fmt.Fprintln(stderr, "dungen:", err)
+		return 2
+	}
 	fs := flag.NewFlagSet("dungen edit", flag.ContinueOnError)
-	pos, ok, code := parse(fs, args, "dungen edit FILE.json", stderr)
+	g := generateFlags(fs)
+	pos, ok, code := parse(fs, args, "dungen edit FILE.json [generate flags, to make FILE if it doesn't exist]", stderr)
 	if !ok {
 		return code
 	}
 	if len(pos) != 1 {
-		fmt.Fprintln(stderr, "dungen edit: give one map file; make one with --format json -o FILE.json")
+		fmt.Fprintln(stderr, "dungen edit: give one map file (a new name makes it)")
 		return 2
 	}
 	file := pos[0]
-	s, err := edit.Open(file)
-	if err != nil {
-		fmt.Fprintf(stderr, "dungen: %s: %v\n", file, err)
-		return 1
+	s, code := openOrCreate(fs, g, file, stderr)
+	if s == nil {
+		return code
 	}
 	if err := runTUI(tui.New(s)); err != nil {
 		fmt.Fprintln(stderr, "dungen:", err)

@@ -221,7 +221,7 @@ func TestServe(t *testing.T) {
 	}{
 		{[]string{"serve"}, 2, "give one map file"},
 		{[]string{"serve", "--port", "70000", path}, 2, "must be 0 to 65535"},
-		{[]string{"serve", filepath.Join(dir, "none.json")}, 1, "no such file"},
+		{[]string{"serve", filepath.Join(dir, "no-dir", "none.json")}, 1, "no such file"}, // a new name is made, but not in a missing folder
 		{[]string{"serve", "--nope"}, 2, "not defined"},
 	} {
 		if code, _, errOut := call(tc.args...); code != tc.code || !strings.Contains(errOut, tc.want) {
@@ -251,7 +251,7 @@ func TestEdit(t *testing.T) {
 		want string
 	}{
 		{[]string{"edit"}, 2, "give one map file"},
-		{[]string{"edit", filepath.Join(dir, "none.json")}, 1, "no such file"},
+		{[]string{"edit", filepath.Join(dir, "no-dir", "none.json")}, 1, "no such file"}, // a new name is made, but not in a missing folder
 		{[]string{"edit", "--nope"}, 2, "not defined"},
 		{[]string{"edit", "-h"}, 0, "dungen edit FILE.json"},
 	} {
