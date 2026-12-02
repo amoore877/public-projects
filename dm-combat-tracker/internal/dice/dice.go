@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"math/rand/v2"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -132,6 +133,10 @@ func (s *SumNode) format() string {
 }
 
 // Part is one named (or unnamed) segment of an expression (DD2, D51).
+//
+// A part after " - " has Sign -1 and Sum holds its magnitude: the minus
+// applies to the first term only, so "10 fire - 1d4 - 5" stores the second
+// part as -(1d4 + 5). Typed() gives the sum back as written.
 type Part struct {
 	Sign int // +1 or -1 (always +1 for the first part; leading sign lives in Sum)
 	Sum  *SumNode
@@ -139,9 +144,22 @@ type Part struct {
 	Mods []Mod  // modifiers right after Name (e.g. fire/2)
 }
 
+// Typed returns the part's sum with the signs as typed after the part's own
+// sign (the inverse of how Parse stores a part after " - ").
+func (p Part) Typed() *SumNode {
+	if p.Sign >= 0 || len(p.Sum.Terms) < 2 {
+		return p.Sum
+	}
+	out := &SumNode{Terms: slices.Clone(p.Sum.Terms)}
+	for i := 1; i < len(out.Terms); i++ {
+		out.Terms[i].Sign = -out.Terms[i].Sign
+	}
+	return out
+}
+
 func (p Part) format() string {
 	var b strings.Builder
-	b.WriteString(p.Sum.format())
+	b.WriteString(p.Typed().format())
 	if p.Name != "" {
 		b.WriteByte(' ')
 		b.WriteString(p.Name)
@@ -424,7 +442,7 @@ func (r Result) Breakdown() string {
 	cur := 0
 	var parts []string
 	for i, p := range r.Expr.Parts {
-		s := formatSumBreakdown(p.Sum, r.Faces, &cur)
+		s := formatSumBreakdown(p.Typed(), r.Faces, &cur)
 		if p.Name != "" {
 			s += " " + p.Name
 			for _, m := range p.Mods {
@@ -526,6 +544,12 @@ func Parse(s string) (Expr, error) {
 		sum, err := p.parseSum(0)
 		if err != nil {
 			return Expr{}, err
+		}
+		if partSign < 0 {
+			// The minus belongs to the first term only: store the magnitude.
+			for i := 1; i < len(sum.Terms); i++ {
+				sum.Terms[i].Sign = -sum.Terms[i].Sign
+			}
 		}
 		part := Part{Sign: partSign, Sum: sum}
 		// Optional part name: a word of ASCII letters after whitespace or ')'.
