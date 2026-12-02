@@ -24,6 +24,10 @@ const (
 	MaxDepth  = 4     // nested bracket levels
 	MaxMod    = 100   // *N or /N factor
 	MaxParts  = 8     // named parts in one expression
+	// MaxResult bounds what an expression could ever come to, either way,
+	// so chained modifiers ("*100*100*…") can't overflow. Per-target
+	// modifiers saturate at it too.
+	MaxResult = 1_000_000_000
 )
 
 // Mod is a multiplicative (*N) or floor-division (/N) modifier (DD1, D50).
@@ -364,15 +368,15 @@ func (r Result) Amount(mods []TargetMod) (int, []int, error) {
 				if parts[i] < 0 {
 					// A subtracted part scales by its size and stays a
 					// subtraction: halving "10 fire - 4" halves the 4 too.
-					parts[i] = -max(0, mod.apply(-parts[i]))
+					parts[i] = -min(MaxResult, max(0, mod.apply(-parts[i])))
 				} else {
-					parts[i] = max(0, mod.apply(parts[i]))
+					parts[i] = min(MaxResult, max(0, mod.apply(parts[i])))
 				}
 			}
 		} else {
 			for i, p := range r.Expr.Parts {
 				if p.Name != "" && strings.EqualFold(p.Name, m.Part) {
-					parts[i] = max(0, Mod{Op: m.Op, N: m.N}.apply(parts[i]))
+					parts[i] = min(MaxResult, max(0, Mod{Op: m.Op, N: m.N}.apply(parts[i])))
 				}
 			}
 		}
@@ -610,8 +614,54 @@ func Parse(s string) (Expr, error) {
 		}
 		return Expr{}, p.unexpectedAfter(p.lastToken)
 	}
+	bound := 0
+	for _, part := range e.Parts {
+		b := nodeBound(part.Sum)
+		for _, m := range part.Mods {
+			b = scaleBound(b, m)
+		}
+		bound = capBound(bound + b)
+	}
+	if bound > MaxResult {
+		return Expr{}, fmt.Errorf("that could come to more than %d", MaxResult)
+	}
 	return e, nil
 }
+
+// nodeBound is the largest size (positive or negative) n could evaluate to,
+// capped just past MaxResult so the arithmetic itself can't overflow.
+func nodeBound(n Node) int {
+	switch x := n.(type) {
+	case *DiceNode:
+		return capBound(x.Count * x.Sides)
+	case *NumNode:
+		return capBound(x.Value)
+	case *GroupNode:
+		return nodeBound(x.Inner)
+	case *ScaledNode:
+		b := nodeBound(x.Base)
+		for _, m := range x.Mods {
+			b = scaleBound(b, m)
+		}
+		return b
+	case *SumNode:
+		b := 0
+		for _, t := range x.Terms {
+			b = capBound(b + nodeBound(t.Node))
+		}
+		return b
+	}
+	return 0
+}
+
+func scaleBound(b int, m Mod) int {
+	if m.Op == '*' {
+		return capBound(b * m.N)
+	}
+	return b
+}
+
+func capBound(b int) int { return min(b, MaxResult+1) }
 
 type parser struct {
 	src             string
