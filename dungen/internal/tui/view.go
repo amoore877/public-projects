@@ -370,12 +370,19 @@ Everything else
   e                     export the map and key as text or SVG
   q                     quit; every change is already saved
 
-Any key closes this.`
+Arrows and page keys scroll; any other key closes this.`
 
 func (m *Model) renderHelp() string {
 	lines := strings.Split(helpText, "\n")
 	if len(lines) > m.h {
-		lines = lines[:m.h]
+		// Title, a window of the rest, and where it is (a 31-line help on
+		// an 80×24 terminal used to lose its last keys).
+		body := lines[1:]
+		page := max(1, m.h-2)
+		off := max(0, min(m.helpOff, len(body)-page))
+		end := min(len(body), off+page)
+		lines = append([]string{lines[0]}, body[off:end]...)
+		lines = append(lines, styleFaint.Render(fmt.Sprintf("↑↓ pgup pgdn scroll · lines %d–%d of %d · any other key closes", off+1, end, len(body))))
 	}
 	for i, l := range lines {
 		lines[i] = ansi.Truncate(l, m.w, "…")

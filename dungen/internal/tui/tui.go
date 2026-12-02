@@ -54,6 +54,7 @@ type Model struct {
 	mark    *[2]int        // a corner marked with m
 	grab    string         // the label of the way being moved
 	padA    *[2]int        // the first pad of a teleport pair being placed
+	helpOff int            // first help line shown below the title, when it scrolls
 	input   []rune         // the note being typed
 	inRoom  int            // the room the note is for
 	ask     string         // the delete question
@@ -118,7 +119,27 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.mode = normal
 			m.export(k)
 		case help:
-			m.mode = normal
+			// Arrows and page keys scroll a help taller than the terminal;
+			// any other key closes it.
+			body := len(strings.Split(helpText, "\n")) - 1
+			page := max(1, m.h-2)
+			switch k {
+			case "down", "j":
+				m.helpOff++
+			case "up", "k":
+				m.helpOff--
+			case "pgdown", "space":
+				m.helpOff += page
+			case "pgup":
+				m.helpOff -= page
+			case "home", "g":
+				m.helpOff = 0
+			case "end", "G":
+				m.helpOff = body
+			default:
+				m.mode, m.helpOff = normal, 0
+			}
+			m.helpOff = max(0, min(m.helpOff, body-page))
 		default:
 			if k == "q" {
 				if m.stroke != nil {

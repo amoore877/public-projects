@@ -643,3 +643,25 @@ func TestStrokeIsKeptAndMarkMoves(t *testing.T) {
 		t.Errorf("second m: mark %v status %q", m.mark, m.status)
 	}
 }
+
+// On a short terminal the help scrolls instead of losing its last lines.
+func TestHelpScrolls(t *testing.T) {
+	m, _ := open(t, dungeon.Options{Seed: 3})
+	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+	press(m, "?")
+	if !strings.Contains(screen(m), "lines 1–22 of") || strings.Contains(screen(m), "quit; every change") {
+		t.Fatalf("first page:\n%s", screen(m))
+	}
+	press(m, "G")
+	if !strings.Contains(screen(m), "quit; every change is already saved") {
+		t.Fatalf("end:\n%s", screen(m))
+	}
+	press(m, "[up]")
+	if m.mode != help {
+		t.Fatal("up should scroll, not close")
+	}
+	press(m, "x")
+	if m.mode == help {
+		t.Fatal("another key should close")
+	}
+}
