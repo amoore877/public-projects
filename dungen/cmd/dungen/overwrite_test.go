@@ -71,3 +71,35 @@ func TestEditedMapCounts(t *testing.T) {
 		t.Errorf("missing file = %q", got)
 	}
 }
+
+// Without --format, -o's extension picks the format; a --format that
+// contradicts a known extension is refused (G31).
+func TestFormatFromExtension(t *testing.T) {
+	dir := t.TempDir()
+	for name, prefix := range map[string]string{"a.svg": "<svg", "a.JSON": "{", "a.txt": "dungen · seed 1", "a.map": "dungen · seed 1"} {
+		path := filepath.Join(dir, name)
+		if code, _, e := call("--seed", "1", "-o", path); code != 0 {
+			t.Fatalf("%s: %s", name, e)
+		}
+		if data, _ := os.ReadFile(path); !strings.HasPrefix(string(data), prefix) {
+			t.Errorf("%s starts %q, want %q", name, data[:min(12, len(data))], prefix)
+		}
+	}
+	code, _, e := call("--seed", "1", "--format", "text", "-o", filepath.Join(dir, "b.svg"))
+	if code != 2 || !strings.Contains(e, "b.svg ends in .svg but --format is text") {
+		t.Errorf("conflict: code %d %s", code, e)
+	}
+	if code, _, _ := call("--seed", "1", "--format", "svg", "-o", filepath.Join(dir, "c.svg")); code != 0 {
+		t.Error("an agreeing --format should be fine")
+	}
+	// render follows the same rule, and stdout stays text by default.
+	if code, _, e := call("render", "-o", filepath.Join(dir, "r.svg"), filepath.Join(dir, "a.JSON")); code != 0 {
+		t.Fatalf("render: %s", e)
+	}
+	if data, _ := os.ReadFile(filepath.Join(dir, "r.svg")); !strings.HasPrefix(string(data), "<svg") {
+		t.Error("render -o r.svg wasn't SVG")
+	}
+	if _, out, _ := call("--seed", "1"); !strings.HasPrefix(out, "dungen · seed 1") {
+		t.Error("stdout default should be text")
+	}
+}

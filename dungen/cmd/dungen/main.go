@@ -13,6 +13,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 
@@ -53,7 +54,7 @@ type output struct {
 
 func outputFlags(fs *flag.FlagSet) output {
 	return output{
-		format:  fs.String("format", "text", "text, svg or json"),
+		format:  fs.String("format", "", "text, svg or json (default from -o's extension, else text)"),
 		depth:   fs.Bool("depth", false, "show each room's depth from the entrance in the key"),
 		outPath: fs.String("o", "", "write to this file instead of standard output"),
 		force:   fs.Bool("force", false, "let -o replace a map that has notes or edits"),
@@ -150,7 +151,7 @@ func runGenerate(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "dungen: scale can't be negative")
 		return 2
 	}
-	if !validFormat(*out.format, stderr) {
+	if !resolveFormat(out, stderr) {
 		return 2
 	}
 	d, err := dungeon.Generate(o)
@@ -172,7 +173,7 @@ func runRender(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "dungen render: give one map file")
 		return 2
 	}
-	if !validFormat(*out.format, stderr) {
+	if !resolveFormat(out, stderr) {
 		return 2
 	}
 	scaleSet := false
@@ -201,9 +202,27 @@ func runRender(args []string, stdout, stderr io.Writer) int {
 	return write(d, render.Style{Scale: *scale, Depth: *out.depth}, out, stdout, stderr)
 }
 
-func validFormat(f string, stderr io.Writer) bool {
+// extFormats are the -o extensions that say which format to write (G31).
+var extFormats = map[string]string{".svg": "svg", ".json": "json", ".txt": "text"}
+
+// resolveFormat checks --format, and without it takes the format from -o's
+// extension (text otherwise). A --format that contradicts a known extension
+// is refused, so a.svg never holds text (G31).
+func resolveFormat(out output, stderr io.Writer) bool {
+	f := *out.format
+	byExt, known := extFormats[strings.ToLower(filepath.Ext(*out.outPath))]
 	switch f {
+	case "":
+		*out.format = "text"
+		if known {
+			*out.format = byExt
+		}
+		return true
 	case "text", "svg", "json":
+		if known && byExt != f {
+			fmt.Fprintf(stderr, "dungen: %s ends in %s but --format is %s\n", *out.outPath, filepath.Ext(*out.outPath), f)
+			return false
+		}
 		return true
 	}
 	fmt.Fprintf(stderr, "dungen: format %q: use text, svg or json\n", f)

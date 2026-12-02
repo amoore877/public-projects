@@ -6,10 +6,10 @@ The same seed and options always give the same map.
 
 ```bash
 go run ./cmd/dungen --seed 1977 --width 80 --height 36 --rooms 12
-go run ./cmd/dungen --seed 1977 --format svg -o crypt.svg
-go run ./cmd/dungen --seed 1977 --format json -o crypt.json   # save, add notes, then:
+go run ./cmd/dungen --seed 1977 -o crypt.svg            # the format follows the extension
+go run ./cmd/dungen --seed 1977 -o crypt.json   # save, add notes, then:
 # (-o won't replace a map that has notes or edits; add --force to)
-go run ./cmd/dungen render --format svg -o crypt.svg crypt.json
+go run ./cmd/dungen render -o crypt.svg crypt.json
 ```
 
 ```
@@ -258,7 +258,7 @@ edits, so the remake command and the edits together make the map again.
 | `--trap-pads N` | 0 | saffron-city: one-way pads back to the entrance |
 | `--scale N` | 5 | feet per square in the key; `0` gives sizes in squares |
 | `--depth` | off | show each room's depth from the entrance in the key |
-| `--format` | `text` | `text`, `svg` or `json` |
+| `--format` | from `-o`'s extension (`.svg`, `.json`, `.txt`), else `text` | `text`, `svg` or `json`; refused if it contradicts `-o`'s extension |
 | `-o FILE` | stdout | write to a file |
 
 ## How it works
