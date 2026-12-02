@@ -110,10 +110,8 @@ func Load(data []byte) (*Dungeon, int, error) {
 	if w == 0 || w > MaxWidth {
 		return nil, 0, bad("map is %d wide", w)
 	}
+	f.Options.loadedDefaults()
 	if f.Options.Shape != "" {
-		if f.Options.Strict == nil {
-			f.Options.Strict = Float(1)
-		}
 		if f.Options.Width != w || f.Options.Height != h || outOfRange(*f.Options.Strict, 0, 1) {
 			return nil, 0, bad("shape %q doesn't fit the map", f.Options.Shape)
 		}
@@ -173,6 +171,40 @@ func Load(data []byte) (*Dungeon, int, error) {
 	d.Edits = f.Edits
 	d.finish()
 	return d, f.Scale, nil
+}
+
+// loadedDefaults fills options an older or hand-written file leaves out,
+// as generation would have, so Command and the editors never meet a nil
+// pointer or an empty flag: version 1 files have no winding or merge, and
+// hand-made ones may skip strict, connect or one-way.
+func (o *Options) loadedDefaults() {
+	if o.Aspect == "" {
+		o.Aspect = "any"
+	}
+	if o.HubFrom == "" {
+		o.HubFrom = "center"
+	}
+	if o.Entrance == "" {
+		o.Entrance = "edge"
+	}
+	if o.IsSaffron() {
+		if o.Connect == nil {
+			o.Connect = Float(0.25)
+		}
+		if o.OneWay == nil {
+			o.OneWay = Float(0.1)
+		}
+	} else {
+		if o.Winding == nil {
+			o.Winding = Float(0.2)
+		}
+		if o.Merge == nil {
+			o.Merge = Float(0.8)
+		}
+	}
+	if (o.Shape != "" || o.Symmetry != "") && o.Strict == nil {
+		o.Strict = Float(1)
+	}
 }
 
 // v1Entrance makes a version 1 file's entrance into way A: an edge way where
