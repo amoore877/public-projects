@@ -10,4 +10,4 @@
 │   │ 9      │ Mialee       │ PC   │ DYING -3/22 │                │            │
 └───┴────────┴──────────────┴──────┴─────────────┴────────────────┴────────────┘
                                                                                 
- n next · p prev · d/h dmg/heal · c/C cond · e effect · : cmd · ? help · q quit 
+ n next · p prev · u undo · d/h dmg/heal · c/C cond · : cmd · ? help · q quit   

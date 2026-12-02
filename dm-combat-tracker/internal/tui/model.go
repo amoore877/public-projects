@@ -686,14 +686,14 @@ func (m *Model) statusLine(enc *combat.Encounter, l layout, rows []rowCells, end
 // hints lists the keys that apply, most useful first, dropping from the end
 // (but always keeping the command bar, help and quit) until they fit the width.
 func (m *Model) hints(enc *combat.Encounter) string {
-	keys := []string{"n next", "p prev", "d/h dmg/heal", "c/C cond", "e effect", "a add", "x remove", "T targets", "t temp HP", "i init", "N note", "l log", "E end"}
+	keys := []string{"n next", "p prev", "u undo", "d/h dmg/heal", "c/C cond", "r roll", "e effect", "a add", "x remove", "T targets", "t temp HP", "i init", "N note", "l log", "E end"}
 	if r, ok := enc.Row(m.selected); ok && r.Effect != nil {
-		keys = []string{"n next", "p prev", "T targets", "x end early", "e effect", "i init", "N note", "l log", "E end"}
+		keys = []string{"n next", "p prev", "u undo", "T targets", "x end early", "r roll", "e effect", "i init", "N note", "l log", "E end"}
 	}
 	if enc.Status == combat.Setup {
-		keys = []string{"a add", "S start", "e effect", "d/h dmg/heal", "c/C cond", "x remove", "i init", "N note", "l log", "t temp HP"}
+		keys = []string{"a add", "S start", "u undo", "e effect", "d/h dmg/heal", "c/C cond", "x remove", "i init", "N note", "l log", "t temp HP"}
 		if r, ok := enc.Row(m.selected); ok && r.Effect != nil {
-			keys = []string{"a add", "S start", "T targets", "x end early", "e effect", "i init", "N note", "l log"}
+			keys = []string{"a add", "S start", "u undo", "T targets", "x end early", "e effect", "i init", "N note", "l log"}
 		}
 	}
 	keys = append([]string{}, keys...)
