@@ -202,12 +202,18 @@ func (s *symmetry) centreRoom(rng *rand.Rand, o Options) (Rect, error) {
 		return Rect{}, fmt.Errorf("%w: the room in the middle of a %s map needs sides that are odd or even like the map's, between %d and %d", ErrNoRoom, s.name, o.MinRoom, o.MaxRoom)
 	}
 	r := Rect{(s.w - w) / 2, (s.h - h) / 2, w, h}
+	noSpace := fmt.Errorf("%w: no space for the room in the middle of a %s map", ErrNoRoom, s.name)
+	// Check the width first: wallsFit reads the mask by row, so a room wider
+	// than the map would index outside it.
+	if r.X < 1 || r.X+r.W >= s.w-1 || r.H > s.h-3 {
+		return Rect{}, noSpace
+	}
 	if s.name == "mirror-x" {
 		for r.Y = s.h - 2 - h; r.Y >= 1 && o.mask != nil && !wallsFit(r, o.mask); r.Y-- {
 		}
 	}
-	if r.X < 1 || r.Y < 1 || r.X+r.W >= s.w-1 || r.Y+r.H >= s.h-1 || (o.mask != nil && !wallsFit(r, o.mask)) {
-		return Rect{}, fmt.Errorf("%w: no space for the room in the middle of a %s map", ErrNoRoom, s.name)
+	if r.Y < 1 || r.Y+r.H >= s.h-1 || (o.mask != nil && !wallsFit(r, o.mask)) {
+		return Rect{}, noSpace
 	}
 	return r, nil
 }
