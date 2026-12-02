@@ -89,12 +89,15 @@ func (m *Model) promptHP(kind string) overlay {
 		}
 		p.help = "=N sets the total"
 	case "M":
-		p.label = "Max HP for " + name + ":"
-		p.ed = newLineEdit(strconv.Itoa(c.MaxHP))
-		p.help = "a lower max brings HP down; a higher one doesn't heal"
+		p.label = fmt.Sprintf("Max HP for %s (now %d):", name, c.MaxHP)
+		p.help = "a lower max brings HP down; a higher one doesn't heal · ⏎ alone keeps it"
 	}
 	p.submit = func(m *Model, text string) (overlay, error) {
 		raw := strings.TrimSpace(text)
+		if kind == "M" && raw == "" {
+			m.info("Max HP unchanged")
+			return nil, nil
+		}
 		set := kind != "t" && kind != "M" && strings.HasPrefix(raw, "=")
 		// Setting HP (=N, =NL) and editing max HP (M) stay plain numbers (DD3).
 		if kind == "M" || set {
@@ -378,11 +381,14 @@ func (m *Model) promptInitiative() overlay {
 	}
 	id, name := r.ID(), r.Name()
 	p := &inputPrompt{
-		label: "Initiative for " + name + ":",
-		ed:    newLineEdit(r.Initiative().String()),
-		help:  "decimals break ties (e.g. 15.2), or dice (e.g. d20+2)",
+		label: fmt.Sprintf("Initiative for %s (now %s):", name, r.Initiative()),
+		help:  "decimals break ties (e.g. 15.2), or dice (e.g. d20+2) · ⏎ alone keeps it",
 	}
 	p.submit = func(m *Model, text string) (overlay, error) {
+		if strings.TrimSpace(text) == "" {
+			m.info("Initiative unchanged")
+			return nil, nil
+		}
 		v, rolled, err := command.ParseInitiativeRand(text, m.rng)
 		if err != nil {
 			return p, err
@@ -566,10 +572,11 @@ func (m *Model) promptRename() overlay {
 		return nil
 	}
 	id := r.ID()
-	p := &inputPrompt{label: "Rename " + r.Name() + ":", ed: newLineEdit(r.Name()), help: "new name for this row"}
+	p := &inputPrompt{label: "Rename " + r.Name() + " to:", help: "new name for this row · ⏎ alone keeps it"}
 	p.submit = func(m *Model, text string) (overlay, error) {
 		if strings.TrimSpace(text) == "" {
-			return p, errors.New("Enter a name")
+			m.info("Name unchanged")
+			return nil, nil
 		}
 		if _, err := m.run(func(e *combat.Encounter) ([]combat.Event, error) { return e.Rename(id, text) }); err != nil {
 			return p, err

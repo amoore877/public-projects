@@ -344,10 +344,19 @@ func TestInitiativeAndNote(t *testing.T) {
 	selectRow(t, m, "Bandit Captain")
 
 	press(m, "i")
-	if !strings.Contains(screen(m), "Initiative for Bandit Captain: 9") {
+	if !strings.Contains(screen(m), "Initiative for Bandit Captain (now 9):") {
 		t.Fatalf("initiative prompt should show the current value:\n%s", screen(m))
 	}
-	typeText(m, ".1")
+	if got := promptText(t, m); got != "" {
+		t.Fatalf("initiative prompt prefilled with %q; typing would add to it", got)
+	}
+	// ⏎ alone keeps the value.
+	press(m, "enter")
+	if m.overlay != nil || !strings.Contains(m.msg, "Initiative unchanged") {
+		t.Fatalf("empty initiative: overlay=%v msg=%q", m.overlay, m.msg)
+	}
+	press(m, "i")
+	typeText(m, "9.1")
 	press(m, "enter")
 	if v := combatant(t, s, "Bandit Captain").Initiative.String(); v != "9.1" {
 		t.Errorf("initiative %s, want 9.1", v)
@@ -536,15 +545,18 @@ func TestRename(t *testing.T) {
 	m := sized(New(s, ""), 80, 24)
 	selectRow(t, m, "Goblin 2")
 	press(m, "R")
-	if got := promptText(t, m); got != "Goblin 2" {
-		t.Fatalf("prefill = %q, want Goblin 2", got)
+	if got := promptText(t, m); got != "" {
+		t.Fatalf("prefill = %q, want empty", got)
 	}
-	// Blank is refused and stays open.
-	special(m, "ctrl+u")
+	if !strings.Contains(screen(m), "Rename Goblin 2 to:") {
+		t.Fatalf("rename label:\n%s", screen(m))
+	}
+	// Blank keeps the name and closes.
 	press(m, "enter")
-	if m.overlay == nil || !strings.Contains(screen(m), "Enter a name") {
-		t.Fatalf("blank rename should stay open:\n%s", screen(m))
+	if m.overlay != nil || !strings.Contains(m.msg, "Name unchanged") {
+		t.Fatalf("blank rename: overlay=%v msg=%q", m.overlay, m.msg)
 	}
+	press(m, "R")
 	typeText(m, "Goblin Boss")
 	press(m, "enter")
 	if m.overlay != nil {
@@ -762,10 +774,14 @@ func TestNonlethalMaxHPAndAddedTemp(t *testing.T) {
 	}
 
 	press(m, "M")
-	if !strings.Contains(screen(m), "Max HP for Orc 4: 9") {
-		t.Errorf("max HP prompt starts with the current max:\n%s", screen(m))
+	if !strings.Contains(screen(m), "Max HP for Orc 4 (now 9):") || promptText(t, m) != "" {
+		t.Errorf("max HP prompt shows the current max and starts empty:\n%s", screen(m))
 	}
-	press(m, "backspace")
+	press(m, "enter")
+	if c := combatant(t, s, "Orc 4"); m.overlay != nil || c.MaxHP != 9 || !strings.Contains(m.msg, "Max HP unchanged") {
+		t.Errorf("empty max HP: max %d msg %q", c.MaxHP, m.msg)
+	}
+	press(m, "M")
 	typeText(m, "0")
 	press(m, "enter")
 	if got := screen(m); m.overlay == nil || !strings.Contains(got, "isn't a whole number of 1 or more") {
@@ -905,5 +921,25 @@ func TestDelayPassesTurnInUI(t *testing.T) {
 	runCmd(m, "next")
 	if strings.Contains(screen(m), "steps aside") {
 		t.Errorf(":next is not a delay:\n%s", screen(m))
+	}
+}
+
+// Typing a new value replaces the old one: i 15 on an 18 is 15, not 1815;
+// M 50 on a 44 is 50, not 4450.
+func TestValuePromptsReplace(t *testing.T) {
+	s := newSession(t, add("Thorin", combat.PC, "18", 44))
+	m := sized(New(s, ""), 100, 24)
+	selectRow(t, m, "Thorin")
+	press(m, "i")
+	typeText(m, "15")
+	press(m, "enter")
+	if v := combatant(t, s, "Thorin").Initiative.String(); v != "15" {
+		t.Errorf("initiative %s, want 15", v)
+	}
+	press(m, "M")
+	typeText(m, "50")
+	press(m, "enter")
+	if c := combatant(t, s, "Thorin"); c.MaxHP != 50 {
+		t.Errorf("max HP %d, want 50", c.MaxHP)
 	}
 }

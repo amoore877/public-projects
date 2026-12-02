@@ -96,6 +96,7 @@ Each entry is a decision made during planning, with what it rules out.
 | D86 | **A readied action is a `Readied` condition on the readier with a `TriggerID`.** It lasts until the start of the readier's next turn (duration 1), and the trigger's turn start shows a cue. | Reuses conditions, durations, display and rewind; only the cue is new. |
 | D87 | **The morale cue fires once per group per fight**, when half or more of a group (rows sharing a base name, 2 or more members) are down, dead or removed (removed after Start; a removal during Setup is a prep fix and drops the member from the group). It's logged. `:morale off` turns it off for the fight. | It marks a moment the DM wants in the recap. Rejected: a ruleset field (built-in names can't be overridden, D38). |
 | D88 | **Bookmarks are labelled entries on the undo stack; `:back` undoes to the latest bookmark as one batch.** They live in memory (D43) but the log keeps a heading. | Rewinding to "before the fireball" becomes one command, and redo still steps forward one change at a time. |
+| D89 | **Value prompts (`i`, `M`, `R`) open empty, with the current value in the label; ⏎ alone keeps it.** Settled 2026-12-01 after a usability scan. | A prefilled field with the cursor at the end turned `i 15` on an 18 into 1815, at the table, on every Delay. Rejected: the first key replacing a selected prefill (a mode the line editor doesn't have elsewhere). |
 
 ## Layout
 
@@ -419,7 +420,7 @@ type HealthState struct {
 - `SetMaxHP` works in every ruleset and brings HP down to a lower max. `AddTempHP` is the `+N` form; it emits `TempHPSet` with `Added` set.
 - The log gains "Orc max HP 10 → 6", "Orc is staggered (10 HP, 10 nonlethal)" and "Orc is no longer staggered". Nonlethal arithmetic and temp HP aren't logged, like other HP arithmetic.
 - The HP cell appends `nl6`. In `3.5e` the cell is often cut off (`STAGR 10/1…`), so the status line now spells out the selected row's HP whenever its cell is cut, as it already did for the name, conditions and note.
-- Hotkeys `D` (nonlethal; `=N` sets the total) and `M` (max HP, prefilled). The `t` prompt no longer prefills the current temp HP, since `+N` typed after it would read as `5+3`; the label shows it instead.
+- Hotkeys `D` (nonlethal; `=N` sets the total) and `M` (max HP; empty, with the current max in the label since D89). The `t` prompt no longer prefills the current temp HP, since `+N` typed after it would read as `5+3`; the label shows it instead.
 
 ### Built so far (milestone 11a)
 
@@ -702,7 +703,7 @@ Built as milestone 19, for [Rename](REQUIREMENTS.md#rename) (RN1–RN3). The dec
 - **Journal (`internal/journal`).** `logText` formats `RowRenamed` as `"<From> renamed to <To>"` (so Active renames are logged and `Summary` automatically reuses the same wording).
 - **Undo (`internal/tui/undo.go`).** `eventRowID` returns `e.ID` for `RowRenamed`.
 - **Command bar (`internal/command`).** Verb `:rename TARGET NEWNAME` uses `splitTarget(enc, words, anyRow, 1)` (requiring 1 target and at least 1 word for the new name), returning `Command{Focus: id, Op: ...}`.
-- **TUI (`internal/tui`).** Hotkey `R` opens `promptRename()`, prefilled with `r.Name()`. Help overlay (`keyHelp`), `command.Specs`, and README updated.
+- **TUI (`internal/tui`).** Hotkey `R` opens `promptRename()`, empty since D89 (⏎ alone keeps the name). Help overlay (`keyHelp`), `command.Specs`, and README updated.
 
 ### Build order
 

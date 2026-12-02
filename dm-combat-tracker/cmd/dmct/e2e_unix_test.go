@@ -600,8 +600,8 @@ func TestInitiativeTiesAndExpiry(t *testing.T) {
 
 	// Mira's initiative is fixed with the hotkey; the bad value is refused
 	// inside the prompt.
-	a.do("jji", "Initiative for Mira:")
-	a.do("\x15fast"+enter, "not a number") // ctrl+u clears the old value
+	a.do("jji", "Initiative for Mira (now 15):")
+	a.do("fast"+enter, "not a number") // the prompt opens empty (D89)
 	a.keys("\x1515.5" + enter)
 	a.gone("Tied initiative", "15 !")
 	if got := a.names(); got != "Wolf 2, Mira, Thorin, Wolf 1" {
@@ -1261,8 +1261,8 @@ func TestRename(t *testing.T) {
 	a.do(":fx Dark Mist 5 from hooded on hooded"+enter, "Dark Mist")
 	a.do("S", "Round 1 ─ Turn: Hooded Figure")
 
-	a.do("R", "Rename Hooded Figure:")
-	a.do("\x15Strahd"+enter, "Round 1 ─ Turn: Strahd", "Strahd")
+	a.do("R", "Rename Hooded Figure to:")
+	a.do("Strahd"+enter, "Round 1 ─ Turn: Strahd", "Strahd")
 	a.do(":rename dark Fog Cloud"+enter, "Fog Cloud")
 	a.do("u", "Undid: Dark Mist renamed to Fog Cloud")
 	a.do("U", "Redid: Dark Mist renamed to Fog Cloud")

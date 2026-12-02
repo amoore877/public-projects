@@ -434,7 +434,7 @@ When a disguised enemy reveals its identity ("Hooded Figure" → "Strahd"), a go
 
 #### RN2. Controls
 
-- Hotkey `R` opens a `Rename <name>:` prompt prefilled with the row's current name.
+- Hotkey `R` opens an empty `Rename <name> to:` prompt; ⏎ alone keeps the name.
 - Command `:rename TARGET NEWNAME` renames a single matching row (combatant or effect).
 
 #### RN3. Log and undo
