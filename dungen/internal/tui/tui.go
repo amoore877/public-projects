@@ -181,7 +181,7 @@ func (m *Model) key(k string) {
 		}
 		x, y, w, h := m.box()
 		m.mark = nil
-		m.do(dungeon.Edit{Op: "add-room", X: x, Y: y, W: w, H: h}, fmt.Sprintf("Added a %d×%d room", w, h))
+		m.do(dungeon.Edit{Op: "add-room", X: x, Y: y, W: w, H: h, Seed: Seed()}, fmt.Sprintf("Added a %d×%d room", w, h)) // the seed digs its corridors (G35)
 	case "R":
 		if m.mark == nil {
 			m.fail("Mark one corner of the area with m first")

@@ -194,7 +194,8 @@ go run ./cmd/dungen edit palace.json      # or edit it in the terminal
 - **Paint** (P): drag to paint floor, rock (a pillar on a room's floor),
   corridor, doors, walls, or secret and servants' passages; 1–9 pick the
   brush, in the same order as the terminal editor.
-- **Room** (A): drag out a new room.
+- **Room** (A): drag out a new room; corridors join it to its nearest room
+  (unless a passage crossing its wall already does).
 - **Re-roll area** (Shift+R): drag around rooms to replace them with new ones.
 - **Way** (W): click floor to add stairs, a ladder, a shaft, a trapdoor or a
   one-way teleport out; a **teleport pair** takes two clicks, one per pad;
@@ -216,7 +217,8 @@ is saved at once; `?` lists the keys.
 - `1`–`9` pick a brush, `space` paints one square, and `b` starts a stroke
   that paints as you move (`b` again to finish; it undoes in one step).
 - `m` marks a corner; then `a` adds a room whose floor runs from the mark to
-  the cursor, or `R` re-rolls the rooms inside.
+  the cursor (with corridors to its nearest room), or `R` re-rolls the rooms
+  inside.
 - `r` re-rolls the corridors of the room under the cursor; `x` deletes the
   way under it, or else the room, after asking.
 - `w` adds a way (stairs, ladder, shaft, trapdoor, teleport out, a linked

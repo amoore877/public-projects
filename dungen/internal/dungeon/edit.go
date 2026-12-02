@@ -68,7 +68,9 @@ func (d *Dungeon) Apply(e Edit) error {
 	case "paint":
 		err = c.paint(e)
 	case "add-room":
-		err = c.addRoom(Rect{e.X, e.Y, e.W, e.H})
+		if err = c.addRoom(Rect{e.X, e.Y, e.W, e.H}); err == nil && e.Seed != 0 {
+			c.joinNewRoom(Rect{e.X, e.Y, e.W, e.H}, e.Seed)
+		}
 	case "delete-room":
 		err = c.deleteRoom(e.Room)
 	case "note":
@@ -231,6 +233,26 @@ func (d *Dungeon) addRoom(r Rect) error {
 	d.Rooms = append(d.Rooms, Room{Rect: r})
 	d.renumber()
 	return nil
+}
+
+// joinNewRoom digs a corridor from a room just added with floor r to its
+// nearest room, as reroll-room would, when it has no door of its own yet
+// (a passage crossing its wall already gives it one). With no seed, as in
+// files saved before this, add-room digs nothing, so they replay the same.
+// If no corridor can be dug the room stays, unjoined (G35).
+func (d *Dungeon) joinNewRoom(r Rect, seed uint64) {
+	if d.Opts.IsSaffron() || len(d.Rooms) < 2 {
+		return
+	}
+	d.finish()
+	n := slices.IndexFunc(d.Rooms, func(x Room) bool { return x.Rect == r }) + 1
+	if n < 1 || len(d.Rooms[n-1].Doors) > 0 {
+		return
+	}
+	try := d.Clone()
+	if try.rerollRoom(n, seed) == nil {
+		*d = *try
+	}
 }
 
 // carveOver carves room i with floor r over whatever is there: passages

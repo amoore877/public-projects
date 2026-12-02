@@ -131,7 +131,7 @@ const WAY_NAMES = { teleport: "teleport pair", edge: "edge exit", "teleport-out"
 const HINTS = {
   select: "Click a room to write its note, re-roll it (R) or delete it (X).",
   paint: "Click or drag to paint (1–9 pick the brush). Room floors take floor or rock (a pillar); walls take wall or doors.",
-  room: "Drag out the new room's floor.",
+  room: "Drag out the new room's floor; corridors join it to its nearest room.",
   area: "Drag around rooms to replace them with new ones.",
   way: "Click floor to add a way; drag a way to move it. A teleport pair takes two clicks; an edge exit goes on a corridor at the map's edge.",
 };
@@ -412,7 +412,7 @@ map.addEventListener("pointerup", async () => {
     const edits = [...d.squares.values()].map(([x, y]) => ({ op: "paint", x, y, cell }));
     await call("/api/edits", { edits });
   } else if (tool === "room") {
-    await edit({ op: "add-room", x: b.x, y: b.y, w: b.w, h: b.h });
+    await edit({ op: "add-room", x: b.x, y: b.y, w: b.w, h: b.h, seed: seed() }); // seed: dig its corridors (G35)
   } else if (tool === "area") {
     await edit({ op: "reroll-area", x: b.x, y: b.y, w: b.w, h: b.h, seed: seed() });
   } else if (tool === "way") {
