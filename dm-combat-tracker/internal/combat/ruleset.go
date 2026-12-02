@@ -159,6 +159,39 @@ func (e *Encounter) SetRuleset(name string) ([]Event, error) {
 	return []Event{RulesetChanged{EventMeta: e.meta(), From: from, To: r.Name}}, nil
 }
 
+// MatchCondition resolves a typed condition name against the ruleset's
+// presets (D91): an exact or unique-prefix match (case-insensitive) gives
+// the preset's spelling; a prefix of several presets gives them all in
+// ambiguous; anything else is a custom condition, returned as typed.
+func (r Ruleset) MatchCondition(s string) (name string, ambiguous []string, custom bool) {
+	s = strings.TrimSpace(s)
+	for _, c := range r.Conditions {
+		if strings.EqualFold(c, s) {
+			return c, nil, false
+		}
+	}
+	var hits []string
+	if s != "" {
+		for _, c := range r.Conditions {
+			if strings.HasPrefix(strings.ToLower(c), strings.ToLower(s)) {
+				hits = append(hits, c)
+			}
+		}
+	}
+	switch len(hits) {
+	case 0:
+		return s, nil, true
+	case 1:
+		return hits[0], nil, false
+	}
+	return "", hits, false
+}
+
+// AmbiguousCondition is the message for a prefix of several presets.
+func AmbiguousCondition(typed string, hits []string) error {
+	return fmt.Errorf("%q matches %s; type more of the name", typed, strings.Join(hits, ", "))
+}
+
 // CanonicalCondition uses the ruleset's spelling of a preset condition for
 // a case-insensitive match, and returns any other name as typed.
 func (r Ruleset) CanonicalCondition(s string) string {

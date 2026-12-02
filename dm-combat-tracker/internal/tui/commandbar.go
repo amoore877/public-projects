@@ -175,6 +175,13 @@ func (m *Model) runCommand(cmd command.Command, p *inputPrompt) (overlay, error)
 	if cmd.AmountRoll != nil {
 		m.showAmountRoll(cmd.AmountRoll)
 	}
+	if cmd.Notice != "" {
+		if m.msg == "" {
+			m.info(cmd.Notice)
+		} else {
+			m.msg += " · " + cmd.Notice
+		}
+	}
 	m.syncSelection()
 	return nil, nil
 }

@@ -89,7 +89,7 @@ Area effects show up as **their own row in the table and as linked conditions on
 ### R8. Ruleset scope
 
 - **The core isn't tied to any one game system.** It tracks HP, temp HP, conditions, round-based durations, and free-text notes. It doesn't apply rules, and dice it rolls never change the fight on their own (the [dice roller](#dice-roller) only shows a result).
-- The D&D 5e condition list is the **default preset** for the condition picker (Blinded, Charmed, Deafened, Exhaustion, Frightened, Grappled, Incapacitated, Invisible, Paralyzed, Petrified, Poisoned, Prone, Restrained, Stunned, Unconscious, plus Concentrating). Custom condition names are always allowed.
+- The D&D 5e condition list is the **default preset** for the condition picker (Blinded, Charmed, Deafened, Exhaustion, Frightened, Grappled, Incapacitated, Invisible, Paralyzed, Petrified, Poisoned, Prone, Restrained, Stunned, Unconscious, plus Concentrating). Custom condition names are always allowed. A unique start of a preset name picks the preset (`stun` → Stunned); a start shared by several presets is refused with the list; a name matching no preset is confirmed (`y`) in the `c` prompt and flagged on the status line after `:cond` (D91).
 
 ## Interaction requirements
 

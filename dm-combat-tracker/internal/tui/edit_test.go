@@ -254,10 +254,10 @@ func TestConditions(t *testing.T) {
 	}
 
 	// A custom name typed in lower case of a preset uses the preset spelling;
-	// any other name is kept as typed.
+	// any other name is kept as typed once confirmed (D91).
 	press(m, "c")
 	typeText(m, "hexed")
-	press(m, "enter", "enter", "enter")
+	press(m, "enter", "y", "enter", "enter")
 	if _, ok := c.FindCondition("hexed"); !ok || c.Conditions[1].Name != "hexed" {
 		t.Errorf("custom condition: %+v", c.Conditions)
 	}
@@ -855,7 +855,7 @@ func TestConditionSourceFromTurnHolder(t *testing.T) {
 	selectRow(t, m, "Goblin 1")
 	press(m, "c")
 	typeText(m, "Dazed")
-	press(m, "enter")
+	press(m, "enter", "y") // not a 5e preset: confirm the custom name (D91)
 	typeText(m, "1")
 	press(m, "enter", "s", "enter")
 	c := combatant(t, s, "Goblin 1")

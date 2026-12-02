@@ -65,6 +65,9 @@ type Command struct {
 	InitRollWho string
 	// AmountRoll holds a rolled/modified amount summary for :dmg/:heal/:temp/:nl (DD5).
 	AmountRoll *AmountRoll
+	// Notice is shown after the command runs, e.g. that :cond added a
+	// custom condition (D91).
+	Notice string
 }
 
 // TargetApplied records one target's final amount and per-part split (DD5).
@@ -756,12 +759,20 @@ func parseCond(enc *combat.Encounter, rest string) (Command, error) {
 			return Command{}, errors.New("duration must be at least 1 round")
 		}
 	}
-	name := enc.Rules().CanonicalCondition(strings.Join(nameWords, " "))
+	typed := strings.Join(nameWords, " ")
+	name, ambiguous, custom := enc.Rules().MatchCondition(typed)
+	if len(ambiguous) > 0 {
+		return Command{}, combat.AmbiguousCondition(typed, ambiguous)
+	}
 	op := each(ids, func(e *combat.Encounter, id combat.RowID) ([]combat.Event, error) {
 		_, evs, err := e.AddConditionEnd(id, name, rounds, endOfTurn, source, note)
 		return evs, err
 	})
-	return Command{Focus: ids[0], Op: op}, nil
+	cmd := Command{Focus: ids[0], Op: op}
+	if custom {
+		cmd.Notice = fmt.Sprintf("%q is a custom condition (no preset matches) · u undoes", name)
+	}
+	return cmd, nil
 }
 
 func parseUncond(enc *combat.Encounter, words []string) (Command, error) {

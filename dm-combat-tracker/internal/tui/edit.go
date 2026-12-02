@@ -266,9 +266,24 @@ func (m *Model) promptAddCondition() overlay {
 		if text == "" {
 			return pick, errors.New("Type a condition name, or tab through the presets")
 		}
-		name = m.sess.Encounter().Rules().CanonicalCondition(text)
+		var ambiguous []string
+		var custom bool
+		name, ambiguous, custom = m.sess.Encounter().Rules().MatchCondition(text)
+		if len(ambiguous) > 0 {
+			return pick, combat.AmbiguousCondition(text, ambiguous)
+		}
 		dur.label = fmt.Sprintf("%s on %s · duration:", name, target)
-		return dur, nil
+		if !custom {
+			return dur, nil
+		}
+		// A name matching no preset is likely a typo: confirm it (D91).
+		return &choicePrompt{
+			question: fmt.Sprintf("Add custom condition %q? (no preset matches)", name),
+			choices: []choice{
+				{key: "y", label: "add it", run: func(*Model) overlay { return dur }},
+				{key: "n", label: "retype", run: func(*Model) overlay { return pick }},
+			},
+		}, nil
 	}
 	return pick
 }
