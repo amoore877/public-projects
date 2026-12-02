@@ -261,6 +261,11 @@ func (e *Encounter) Remove(id RowID, sourced SourcedEffects) ([]Event, error) {
 			break
 		}
 	}
+	// Removed members count toward morale only once the fight is on (D87);
+	// one taken out during Setup was a prep fix, not a loss.
+	if e.Status == Setup {
+		e.trackGroupDrop(c.Name)
+	}
 	if removingCurrent && e.Status == Active {
 		evs = append(evs, e.passTurn(order, oldIdx)...)
 	}

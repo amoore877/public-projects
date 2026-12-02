@@ -65,16 +65,26 @@ func (e *Encounter) trackGroupRename(from, to string) {
 	if oldOK && newOK && strings.EqualFold(oldBase, newBase) {
 		return
 	}
-	if oldOK && e.Groups != nil {
-		k := e.groupKey(oldBase)
-		if n := e.Groups[k]; n > 1 {
-			e.Groups[k] = n - 1
-		} else {
-			delete(e.Groups, k)
-		}
+	if oldOK {
+		e.trackGroupDrop(from)
 	}
 	if newOK {
 		e.trackGroupAdd(to)
+	}
+}
+
+// trackGroupDrop takes a member out of its group's count, as if it had never
+// been added (a rename, or a removal while still in Setup).
+func (e *Encounter) trackGroupDrop(name string) {
+	base, _, ok := splitNumberedName(name)
+	if !ok || e.Groups == nil {
+		return
+	}
+	k := e.groupKey(base)
+	if n := e.Groups[k]; n > 1 {
+		e.Groups[k] = n - 1
+	} else {
+		delete(e.Groups, k)
 	}
 }
 
