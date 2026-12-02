@@ -181,6 +181,11 @@ go run ./cmd/dungen serve palace.json     # then open http://127.0.0.1:8077/
 go run ./cmd/dungen edit palace.json      # or edit it in the terminal
 ```
 
+> **Careful:** an editor writes the whole file on every change and doesn't
+> check whether it changed since it was opened. Don't edit the JSON by hand,
+> or run `serve` and `edit` on the same file, while an editor has it open:
+> the editor's next change overwrites the other one's.
+
 `dungen serve` opens a saved map in a local web editor. It answers only on
 127.0.0.1, and every change is saved to the file at once.
 

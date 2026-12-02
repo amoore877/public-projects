@@ -320,4 +320,6 @@ Settled 2026-11-28:
 
 ## Open questions
 
+- **Saving over outside changes (2026-12-02).** The editors don't notice a file changed on disk since they opened it, so their next save overwrites it. The README warns about it; the DM judged checking for it over-engineering for now.
+
 1. **More presets.** Which styles come after the eleven built so far?
