@@ -16,7 +16,7 @@ func TestConditionPrefixAndCustomConfirm(t *testing.T) {
 
 	press(m, "c")
 	typeText(m, "stun")
-	press(m, "enter", "enter", "enter")
+	press(m, "enter")
 	if _, ok := combatant(t, s, "Thorin").FindCondition("Stunned"); !ok {
 		t.Fatalf("stun should add Stunned: %+v", combatant(t, s, "Thorin").Conditions)
 	}
@@ -59,5 +59,38 @@ func TestConditionPrefixAndCustomConfirm(t *testing.T) {
 	runCmd(m, "cond thorin hexed")
 	if !strings.Contains(m.msg, `"hexed" is a custom condition`) {
 		t.Errorf(":cond hexed msg = %q", m.msg)
+	}
+}
+
+// One line in c does what :cond does: a bare name is added at once, and a
+// source typed with "by" skips the source question (D93).
+func TestConditionOneLine(t *testing.T) {
+	s := newSession(t,
+		add("Thorin", combat.PC, "18", 44),
+		add("Mira", combat.PC, "15", 27),
+		add("Goblin", combat.NPC, "12", 7),
+		start,
+	)
+	m := sized(New(s, ""), 100, 24)
+	selectRow(t, m, "Goblin")
+	press(m, "c")
+	typeText(m, "prone")
+	press(m, "enter")
+	if m.overlay != nil {
+		t.Fatalf("prone ⏎ should finish:\n%s", screen(m))
+	}
+	press(m, "c")
+	typeText(m, "frightened 2 by mira -- DC 13 WIS")
+	press(m, "enter")
+	if m.overlay != nil {
+		t.Fatalf("a typed source should skip the question:\n%s", screen(m))
+	}
+	g := combatant(t, s, "Goblin")
+	f, ok := g.FindCondition("Frightened")
+	if !ok || f.Remaining == nil || *f.Remaining != 2 || f.SourceID != idOf(t, s, "Mira") || f.Note != "DC 13 WIS" {
+		t.Errorf("frightened: %+v", f)
+	}
+	if _, ok := g.FindCondition("Prone"); !ok {
+		t.Error("prone missing")
 	}
 }

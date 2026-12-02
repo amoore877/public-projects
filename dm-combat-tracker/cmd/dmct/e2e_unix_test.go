@@ -373,9 +373,7 @@ func TestFullFight(t *testing.T) {
 	a.rowShows("Goblin 1", "3/7 ▼")
 	a.do("c", "Condition on Goblin 1:")
 	a.do("pro"+tab, "Prone")
-	a.do(enter, "Prone on Goblin 1 · duration:")
-	a.do("1"+enter, "Prone on Goblin 1 · note:")
-	a.keys("DC 12 to stand" + enter)
+	a.keys(" 1 -- DC 12 to stand" + enter) // one line: name, rounds, note (D93)
 	a.rowShows("Goblin 1", "Prone (1)")
 
 	a.do("n", "Turn: Goblin 2")

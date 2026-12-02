@@ -507,7 +507,7 @@ D12 counts durations down at the start of their anchor's turn, which covers "unt
 #### ET1. Syntax and scope
 
 - Applies to both **timed conditions** and **timed area effects**.
-- Anywhere a round count is typed — the `c` and `e` duration prompts, `:cond TARGETS NAME ROUNDS[e] ...`, and `:fx NAME ROUNDS[e] ...` — a trailing `e` (case-insensitive, e.g. `1e`, `2e`) marks the duration as **end-of-turn**. Plain numbers (`1`, `2`) keep start-of-turn behavior unchanged.
+- Anywhere a round count is typed — the `c` prompt (`NAME ROUNDS[e] ...`, D93), the `e` duration prompt, `:cond TARGETS NAME ROUNDS[e] ...`, and `:fx NAME ROUNDS[e] ...` — a trailing `e` (case-insensitive, e.g. `1e`, `2e`) marks the duration as **end-of-turn**. Plain numbers (`1`, `2`) keep start-of-turn behavior unchanged.
 - Indefinite conditions and effects ignore end-of-turn.
 
 #### ET2. Ticking and anchor rules

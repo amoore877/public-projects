@@ -230,57 +230,41 @@ func (m *Model) promptAddCondition() overlay {
 		return nil
 	}
 	id, target := c.ID, c.Name
-	var name string
-	var rounds *int
-	var endOfTurn bool
-	var source combat.RowID
 
-	note := &inputPrompt{help: "optional, e.g. DC 14 CON save ends"}
-	note.submit = func(m *Model, text string) (overlay, error) {
-		m.apply(func(e *combat.Encounter) ([]combat.Event, error) {
-			_, evs, err := e.AddConditionEnd(id, name, rounds, endOfTurn, source, text)
-			return evs, err
-		})
-		return nil, nil
+	// The one prompt takes :cond's tail (D93): NAME [ROUNDS] [by SOURCE]
+	// [-- NOTE]. Only a timed condition off the turn holder with no source
+	// typed asks one more thing.
+	pick := &inputPrompt{
+		label:   "Condition on " + target + ":",
+		help:    "NAME [ROUNDS|1e] [by WHO] [-- NOTE] · tab presets",
+		suggest: m.suggestConditions,
 	}
-
-	dur := &inputPrompt{help: "rounds (e.g. 2 or 1e for end of turn); blank = until removed"}
-	dur.submit = func(m *Model, text string) (overlay, error) {
-		text = strings.TrimSpace(text)
-		rounds = nil
-		endOfTurn = false
-		if text != "" {
-			n, eot, err := combat.ParseDuration(text)
-			if err != nil {
-				return dur, err
-			}
-			rounds, endOfTurn = &n, eot
-		}
-		note.label = fmt.Sprintf("%s on %s · note:", name, target)
-		return m.askConditionSource(id, target, rounds, &source, note), nil
-	}
-
-	pick := &inputPrompt{label: "Condition on " + target + ":", suggest: m.suggestConditions}
 	pick.submit = func(m *Model, text string) (overlay, error) {
-		text = strings.TrimSpace(text)
-		if text == "" {
-			return pick, errors.New("Type a condition name, or tab through the presets")
+		spec, err := command.ParseCondSpec(m.sess.Encounter(), text)
+		if err != nil {
+			return pick, err
 		}
-		var ambiguous []string
-		var custom bool
-		name, ambiguous, custom = m.sess.Encounter().Rules().MatchCondition(text)
-		if len(ambiguous) > 0 {
-			return pick, combat.AmbiguousCondition(text, ambiguous)
+		add := func(m *Model) overlay {
+			m.apply(func(e *combat.Encounter) ([]combat.Event, error) {
+				_, evs, err := e.AddConditionEnd(id, spec.Name, spec.Rounds, spec.EndOfTurn, spec.Source, spec.Note)
+				return evs, err
+			})
+			return nil
 		}
-		dur.label = fmt.Sprintf("%s on %s · duration:", name, target)
-		if !custom {
-			return dur, nil
+		next := func(m *Model) overlay {
+			if spec.Source != 0 {
+				return add(m)
+			}
+			return m.askConditionSource(id, target, spec.Rounds, &spec.Source, add)
+		}
+		if !spec.Custom {
+			return next(m), nil
 		}
 		// A name matching no preset is likely a typo: confirm it (D91).
 		return &choicePrompt{
-			question: fmt.Sprintf("Add custom condition %q? (no preset matches)", name),
+			question: fmt.Sprintf("Add custom condition %q? (no preset matches)", spec.Name),
 			choices: []choice{
-				{key: "y", label: "add it", run: func(*Model) overlay { return dur }},
+				{key: "y", label: "add it", run: next},
 				{key: "n", label: "retype", run: func(*Model) overlay { return pick }},
 			},
 		}, nil
@@ -289,23 +273,23 @@ func (m *Model) promptAddCondition() overlay {
 }
 
 // askConditionSource asks whether a timed condition was caused by the
-// creature whose turn it is (RS7, G8), then goes on to next. It asks only when
+// creature whose turn it is (RS7, G8), then runs then. It asks only when
 // that is a combatant other than the bearer; otherwise there is no source.
-// Typing any other source is left to :cond … by SOURCE.
-func (m *Model) askConditionSource(bearer combat.RowID, target string, rounds *int, source *combat.RowID, next overlay) overlay {
+// Typing any other source is left to "by SOURCE".
+func (m *Model) askConditionSource(bearer combat.RowID, target string, rounds *int, source *combat.RowID, then func(*Model) overlay) overlay {
 	*source = 0
 	enc := m.sess.Encounter()
 	holder, ok := enc.Combatant(enc.Current)
 	if rounds == nil || enc.Status != combat.Active || !ok || holder.ID == bearer {
-		return next
+		return then(m)
 	}
 	holderID := holder.ID
 	return &choicePrompt{
 		question: "counts down on whose turn?",
 		enter:    "n",
 		choices: []choice{
-			{key: "s", label: holder.Name + " caused it", run: func(*Model) overlay { *source = holderID; return next }},
-			{key: "n", label: target + "'s own", run: func(*Model) overlay { return next }},
+			{key: "s", label: holder.Name + " caused it", run: func(m *Model) overlay { *source = holderID; return then(m) }},
+			{key: "n", label: target + "'s own", run: then},
 		},
 	}
 }

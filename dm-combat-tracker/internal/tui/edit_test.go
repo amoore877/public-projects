@@ -232,21 +232,19 @@ func TestConditions(t *testing.T) {
 	if !strings.Contains(screen(m), "Condition on Goblin 1: Prone") {
 		t.Errorf("tab should complete to Prone:\n%s", screen(m))
 	}
+	// The name prompt takes :cond's tail (D93).
+	typeText(m, " 0")
 	press(m, "enter")
-	typeText(m, "x")
-	press(m, "enter")
-	if !strings.Contains(screen(m), `"x" isn't a number of rounds`) {
+	if !strings.Contains(strings.ToLower(screen(m)), "duration must be at least 1 round") {
 		t.Errorf("bad duration:\n%s", screen(m))
 	}
-	press(m, "backspace")
-	typeText(m, "2")
+	special(m, "ctrl+u")
+	typeText(m, "prone 2 -- DC 12 STR to stand")
 	press(m, "enter")
 	if got := screen(m); !strings.Contains(got, "counts down on whose turn?") || !strings.Contains(got, "caused it") {
 		t.Errorf("a timed condition off the turn holder should ask for a source:\n%s", got)
 	}
 	press(m, "n")
-	typeText(m, "DC 12 STR to stand")
-	press(m, "enter")
 	c := combatant(t, s, "Goblin 1")
 	cond, ok := c.FindCondition("Prone")
 	if !ok || cond.Remaining == nil || *cond.Remaining != 2 || cond.Note != "DC 12 STR to stand" || cond.SourceID != 0 {
@@ -257,7 +255,7 @@ func TestConditions(t *testing.T) {
 	// any other name is kept as typed once confirmed (D91).
 	press(m, "c")
 	typeText(m, "hexed")
-	press(m, "enter", "y", "enter", "enter")
+	press(m, "enter", "y")
 	if _, ok := c.FindCondition("hexed"); !ok || c.Conditions[1].Name != "hexed" {
 		t.Errorf("custom condition: %+v", c.Conditions)
 	}
@@ -700,12 +698,9 @@ func TestEndOfTurnUI(t *testing.T) {
 	// Add 1e condition on Goblin via c hotkey (anchored to Goblin, not Mira).
 	selectRow(t, m, "Goblin")
 	press(m, "c")
-	typeText(m, "Stunned")
+	typeText(m, "Stunned 1e")
 	press(m, "enter")
-	typeText(m, "1e")
-	press(m, "enter")
-	press(m, "n")     // count on Goblin's turn
-	press(m, "enter") // blank note
+	press(m, "n") // count on Goblin's turn
 	if !strings.Contains(screen(m), "Stunned (1e)") {
 		t.Fatalf("expected Stunned (1e):\n%s", screen(m))
 	}
@@ -854,10 +849,8 @@ func TestConditionSourceFromTurnHolder(t *testing.T) {
 	holder := s.Encounter().Current
 	selectRow(t, m, "Goblin 1")
 	press(m, "c")
-	typeText(m, "Dazed")
-	press(m, "enter", "y") // not a 5e preset: confirm the custom name (D91)
-	typeText(m, "1")
-	press(m, "enter", "s", "enter")
+	typeText(m, "Dazed 1")
+	press(m, "enter", "y", "s") // not a 5e preset: confirm the custom name (D91)
 	c := combatant(t, s, "Goblin 1")
 	cond, ok := c.FindCondition("Dazed")
 	if !ok || cond.SourceID != holder {

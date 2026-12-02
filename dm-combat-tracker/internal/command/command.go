@@ -730,7 +730,6 @@ func applyHPVerb(e *combat.Encounter, verb string, adding bool, id combat.RowID,
 
 func parseCond(enc *combat.Encounter, rest string) (Command, error) {
 	head, note, _ := strings.Cut(rest, "--")
-	note = strings.TrimSpace(note)
 	words := strings.Fields(head)
 	if len(words) < 2 {
 		return Command{}, errors.New("usage: :cond TARGETS NAME [ROUNDS] [by SOURCE] [-- NOTE]")
@@ -739,40 +738,69 @@ func parseCond(enc *combat.Encounter, rest string) (Command, error) {
 	if err != nil {
 		return Command{}, err
 	}
-	var source combat.RowID
+	spec, err := condSpec(enc, nameWords, note)
+	if err != nil {
+		return Command{}, err
+	}
+	op := each(ids, func(e *combat.Encounter, id combat.RowID) ([]combat.Event, error) {
+		_, evs, err := e.AddConditionEnd(id, spec.Name, spec.Rounds, spec.EndOfTurn, spec.Source, spec.Note)
+		return evs, err
+	})
+	cmd := Command{Focus: ids[0], Op: op}
+	if spec.Custom {
+		cmd.Notice = fmt.Sprintf("%q is a custom condition (no preset matches) · u undoes", spec.Name)
+	}
+	return cmd, nil
+}
+
+// CondSpec is a condition as typed after :cond's targets (or in the c
+// prompt, D93): NAME [ROUNDS] [by SOURCE] [-- NOTE].
+type CondSpec struct {
+	Name      string
+	Rounds    *int // nil for until removed
+	EndOfTurn bool
+	Source    combat.RowID // 0 unless "by SOURCE" was typed
+	Note      string
+	Custom    bool // no preset matched (D91)
+}
+
+// ParseCondSpec reads NAME [ROUNDS] [by SOURCE] [-- NOTE] (D93).
+func ParseCondSpec(enc *combat.Encounter, text string) (CondSpec, error) {
+	head, note, _ := strings.Cut(text, "--")
+	words := strings.Fields(head)
+	if len(words) == 0 {
+		return CondSpec{}, errors.New("type a condition name, or tab through the presets")
+	}
+	return condSpec(enc, words, note)
+}
+
+func condSpec(enc *combat.Encounter, nameWords []string, note string) (CondSpec, error) {
+	spec := CondSpec{Note: strings.TrimSpace(note)}
+	var err error
 	for k := len(nameWords) - 2; k >= 1; k-- {
 		if strings.EqualFold(nameWords[k], "by") {
-			if source, err = resolve(enc, strings.Join(nameWords[k+1:], " "), combatantRow); err != nil {
-				return Command{}, fmt.Errorf("source: %w", err)
+			if spec.Source, err = resolve(enc, strings.Join(nameWords[k+1:], " "), combatantRow); err != nil {
+				return CondSpec{}, fmt.Errorf("source: %w", err)
 			}
 			nameWords = nameWords[:k]
 			break
 		}
 	}
-	var rounds *int
-	endOfTurn := false
 	if len(nameWords) > 1 {
 		last := nameWords[len(nameWords)-1]
 		if n, eot, err := combat.ParseDuration(last); err == nil {
-			rounds, endOfTurn, nameWords = &n, eot, nameWords[:len(nameWords)-1]
+			spec.Rounds, spec.EndOfTurn, nameWords = &n, eot, nameWords[:len(nameWords)-1]
 		} else if _, err := strconv.Atoi(trimOneE(last)); err == nil {
-			return Command{}, errors.New("duration must be at least 1 round")
+			return CondSpec{}, errors.New("duration must be at least 1 round")
 		}
 	}
 	typed := strings.Join(nameWords, " ")
 	name, ambiguous, custom := enc.Rules().MatchCondition(typed)
 	if len(ambiguous) > 0 {
-		return Command{}, combat.AmbiguousCondition(typed, ambiguous)
+		return CondSpec{}, combat.AmbiguousCondition(typed, ambiguous)
 	}
-	op := each(ids, func(e *combat.Encounter, id combat.RowID) ([]combat.Event, error) {
-		_, evs, err := e.AddConditionEnd(id, name, rounds, endOfTurn, source, note)
-		return evs, err
-	})
-	cmd := Command{Focus: ids[0], Op: op}
-	if custom {
-		cmd.Notice = fmt.Sprintf("%q is a custom condition (no preset matches) · u undoes", name)
-	}
-	return cmd, nil
+	spec.Name, spec.Custom = name, custom
+	return spec, nil
 }
 
 func parseUncond(enc *combat.Encounter, words []string) (Command, error) {

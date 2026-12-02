@@ -168,7 +168,7 @@ In `3.5e` the HP cell shows `DSBLD`, `DYING` or `DEAD` instead. A disabled creat
 
 ### Conditions and durations
 
-`c` adds a condition: pick from the ruleset's list (tab completes) or type your own, then give an optional duration in rounds and an optional note (`DC 14 CON save ends`). For a timed condition during combat it also asks whose turn it counts down on: `s` if the creature whose turn it is caused it, `n` (or enter) for the creature that has it. `C` removes one.
+`c` adds a condition in one line, the same way `:cond` reads after its targets: `prone`, `frightened 2`, `stunned 1e -- DC 14 CON save ends`, `frightened 2 by mira`. Tab completes the ruleset's names, and the start of a name is enough (`stun` is Stunned); a name that matches no preset is asked about once. For a timed condition during combat with no `by`, it also asks whose turn it counts down on: `s` if the creature whose turn it is caused it, `n` (or enter) for the creature that has it. `C` removes one.
 
 A duration counts down **at the start of its owner's turn** and expires at 0, with a log entry. So a 1-round condition on a goblin lasts until the start of that goblin's next turn. Add a trailing `e` (e.g. `1e`, `2e`) to count down at the **end of the turn** instead (shown as `Stunned (1e)` or `1e rd` on effects). A condition with a source counts down at the start (or end, with `e`) of the **source's** turn instead, so Mira's 1-round daze lasts until her next turn and the table shows `Dazed (1 by Mira)`. If the source leaves combat, the condition goes back to counting on its owner's turn. Anything set up before combat starts counts from its owner's first turn after the opening one.
 
