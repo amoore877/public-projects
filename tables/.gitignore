@@ -1,0 +1,6 @@
+# Built binaries
+/tables
+/cmd/tables/tables
+*.test
+*.out
+/dist/
