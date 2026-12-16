@@ -1,0 +1,5 @@
+# built binaries
+/hexcrawl
+/cmd/hexcrawl/hexcrawl
+*.test
+*.out
