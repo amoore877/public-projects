@@ -1,0 +1,69 @@
+{
+  "title": "3 days of weather",
+  "notes": [
+    "Climate of SITKA AP, AK (USW00025333), 1995–2024",
+    "Seed 1 · starts in January"
+  ],
+  "reproduce": "campaign-weather roll USW00025333 --days 3 --seed 1 --start-month 1",
+  "days": [
+    {
+      "weather": {
+        "n": 1,
+        "month": 1,
+        "date": 1,
+        "tmax_c": 1.8,
+        "tmin_c": 1.3,
+        "precip_mm": 9.2,
+        "kind": "sleet",
+        "snowfall_mm": 46,
+        "snow_depth_mm": 17
+      },
+      "date": "1 January",
+      "report": {
+        "headline": "Sleet",
+        "temperature": "cold",
+        "flavour": "Half rain, half ice, all misery: sleet rattles off helms and shields.",
+        "effects": [
+          "Slush and ice: roads are slick; running or fighting on smooth ground may call for a balance check."
+        ],
+        "pace": 0.75
+      }
+    },
+    {
+      "weather": {
+        "n": 2,
+        "month": 1,
+        "date": 2,
+        "tmax_c": 1.2,
+        "tmin_c": -4,
+        "precip_mm": 0,
+        "snow_depth_mm": 17
+      },
+      "date": "2 January",
+      "report": {
+        "headline": "Broken cloud",
+        "temperature": "cold",
+        "flavour": "Clouds drift and gather but hold their water, for now.",
+        "pace": 1
+      }
+    },
+    {
+      "weather": {
+        "n": 3,
+        "month": 1,
+        "date": 3,
+        "tmax_c": 5.5,
+        "tmin_c": 2,
+        "precip_mm": 1.5,
+        "kind": "rain"
+      },
+      "date": "3 January",
+      "report": {
+        "headline": "Drizzle",
+        "temperature": "cool",
+        "flavour": "Not quite rain, but enough to make the fire sulk.",
+        "pace": 1
+      }
+    }
+  ]
+}

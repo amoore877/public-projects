@@ -1,0 +1,17 @@
+{
+  "title": "Weather for the north coast",
+  "notes": ["Climate of SITKA AIRPORT, AK (USW00025333), 1995–2024", "Seed 1"],
+  "reproduce": "campaign-weather roll USW00025333 --days 2 --seed 1 --format json",
+  "days": [
+    {
+      "weather": {"n": 1, "month": 1, "date": 1, "tmax_c": 2.1, "tmin_c": -3.4, "precip_mm": 12.5, "kind": "snow", "snowfall_mm": 125},
+      "date": "1 January",
+      "report": {"headline": "Heavy snow", "temperature": "cold", "flavour": "Snow falls thick and fast.", "effects": ["Deep snow: difficult terrain."], "pace": 0.5}
+    },
+    {
+      "weather": {"n": 2, "month": 1, "date": 2, "tmax_c": 4, "tmin_c": 0.5, "precip_mm": 0},
+      "date": "2 January",
+      "report": {"headline": "Fair", "temperature": "cold", "flavour": "A hard, bright sky.", "pace": 1}
+    }
+  ]
+}

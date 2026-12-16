@@ -1,0 +1,20 @@
+Weather for the desert
+  Climate of PHOENIX SKY HARBOR, AZ (USW00023183), 1995–2024
+  Seed 7
+
+Day 1 · 1 July · 109°F/84°F
+  Fair, scorching · normal pace
+  The air shimmers and the stones are too hot to touch.
+  - Extreme heat: exhaustion risk without plenty of water.
+
+Day 2 · 2 July · 104°F/86°F · 0.31 in
+  Thunderstorm, scorching · half pace
+  Lightning stalks the ridgelines.
+  - Lightning: avoid high ground and lone trees.
+  - Flash floods in the washes.
+
+Day 3 · 3 July · 101°F/82°F
+  Dust storm, scorching · half pace
+  A brown wall of dust rolls in from the south.
+
+campaign-weather roll USW00023183 --days 3 --seed 7 --start-month 7 --format text --units imperial

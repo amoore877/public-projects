@@ -1,0 +1,31 @@
+5 days of weather
+  Climate of PHOENIX AP, AZ (USW00023183), 1995–2024
+  Seed 7 · starts in July
+
+Day 1 · 1 July · 103°F/81°F
+  Fair, hot · normal pace
+  A dry day and a long view; good weather for covering ground.
+  - Heat: rest in the shade at midday or drink twice as much.
+
+Day 2 · 2 July · 111°F/87°F
+  Fair, scorching · slowed (3/4 pace)
+  A dry day and a long view; good weather for covering ground.
+  - Extreme heat: travellers need double water; hard travel or heavy armour risks exhaustion.
+
+Day 3 · 3 July · 110°F/87°F
+  Fair, scorching · slowed (3/4 pace)
+  No rain today. The far hills stand out sharp against the sky.
+  - Extreme heat: travellers need double water; hard travel or heavy armour risks exhaustion.
+
+Day 4 · 4 July · 112°F/89°F
+  Fair, scorching · slowed (3/4 pace)
+  Fair weather, and the road firms up underfoot.
+  - Extreme heat: travellers need double water; hard travel or heavy armour risks exhaustion.
+
+Day 5 · 5 July · 110°F/93°F
+  Dry thunder, scorching · slowed (3/4 pace)
+  The air is heavy and electric, and the storm passes just out of reach.
+  - Dry lightning: wildfire risk; a strike near camp could start a blaze.
+  - Extreme heat: travellers need double water; hard travel or heavy armour risks exhaustion.
+
+campaign-weather roll USW00023183 --days 5 --seed 7 --start-month 7
