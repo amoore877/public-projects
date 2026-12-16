@@ -1,0 +1,11 @@
+title: Tavern detail
+dice: 1d8
+entries:
+  - 1: where the cook is also the bouncer
+  - 2: "with a dartboard that has {1d6+2} knife marks in it"
+  - 3: "run by {npc}"
+  - 4: famous for a stew nobody will describe
+  - 5: half-flooded since the spring
+  - 6: "where the regulars want {2 unique npc-want}"
+  - 7: that only opens after dark
+  - 8: with a back room for card games and worse

@@ -1,0 +1,11 @@
+# Weighted entries: "The X and Y" is the common pattern.
+title: Tavern name
+entries:
+  - text: The {tavern-word} {tavern-beast}
+    weight: 5
+  - text: The {tavern-beast} and {tavern-beast}
+    weight: 3
+  - text: "{tavern-word} House"
+    weight: 1
+  - text: The Last Stop Before the Bog
+    weight: 1

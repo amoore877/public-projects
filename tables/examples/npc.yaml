@@ -1,0 +1,34 @@
+# Several small tables can share a file under tables:.
+tables:
+  - name: npc
+    title: Townsfolk
+    entries:
+      - "a {npc-trait} {npc-job} who wants {npc-want}"
+
+  - name: npc-trait
+    entries: [nervous, cheerful, grim, forgetful, nosy, soft-spoken, boastful, sleepy, superstitious, generous]
+
+  - name: npc-job
+    entries:
+      - text: farmer
+        weight: 3
+      - text: miller
+        weight: 2
+      - guard
+      - tinker
+      - herbalist
+      - retired soldier
+      - ferry keeper
+      - text: "{npc-trait} priest"
+        weight: 1
+
+  - name: npc-want
+    entries:
+      - a lost dog found
+      - revenge on a neighbour
+      - to leave town
+      - their debts forgiven
+      - news from the capital
+      - a good night's sleep
+      - someone to read a letter aloud
+      - the old mill reopened

@@ -1,0 +1,13 @@
+title: Road encounter
+dice: 1d12
+entries:
+  - 1-2: "{1d6+1} goblins arguing over a wheel of cheese"
+  - 3-4: "a cart driven by {npc}"
+  - 5: a toll bridge with no keeper
+  - 6: "{2d4} pilgrims singing badly"
+  - 7: "a wolf, watching from the trees"
+  - 8: "an abandoned camp; the fire is still warm"
+  - 9: "a merchant selling {treasure-object}"
+  - 10: "the weather turns: {weather}"
+  - 11: "a lost child looking for {npc-want}"
+  - 12: "nothing at all; {road-encounter-quiet}"

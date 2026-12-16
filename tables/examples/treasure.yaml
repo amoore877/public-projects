@@ -1,0 +1,10 @@
+# A d100 table. "00" means 100; the die is inferred as 1d100.
+title: Treasure
+entries:
+  - 01-30: "{2d6*10} silver pieces"
+  - 31-50: "{1d6*5} gold pieces"
+  - 51-65: "{treasure-gem}"
+  - 66-75: "{1d4 unique treasure-gem}"
+  - 76-85: "a {treasure-object}"
+  - 86-95: "{3d6} gold pieces and a {treasure-object}"
+  - 96-00: "roll twice: {2 again}"

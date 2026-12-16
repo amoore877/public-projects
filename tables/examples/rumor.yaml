@@ -1,0 +1,7 @@
+title: Rumour
+entries:
+  - "the {tavern-name} is cursed"
+  - "someone saw {1d4+1} lights over the marsh"
+  - "a {npc-job} found {treasure-gem} in a fish"
+  - "the miller wants {npc-want}, and will pay"
+  - "the road north has {road-encounter-quiet-hint}"

@@ -1,0 +1,11 @@
+# 2d6 gives a bell curve: mild days are common, storms are rare.
+title: Weather
+dice: 2d6
+entries:
+  - 2: a howling storm; travel is halved
+  - 3-4: cold rain all day
+  - 5-6: grey and drizzly
+  - 7-8: mild and clear
+  - 9-10: warm, with a light breeze
+  - 11: fog until noon
+  - 12: "strange weather: {weather-odd}"

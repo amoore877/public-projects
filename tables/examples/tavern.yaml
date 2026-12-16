@@ -1,0 +1,4 @@
+# A tavern for the party to walk into. Plain lists are equal-weight.
+title: Tavern
+entries:
+  - "{tavern-name}, {tavern-detail}"
