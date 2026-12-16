@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>hexcrawl</title>
+<style>
+  :root { --ink: #3b2f20; --paper: #f4ecd8; --edge: #d8ccb0; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: 'Palatino Linotype', Palatino, Georgia, serif; color: var(--ink); background: #e9dfc6; }
+  header { display: flex; gap: 1rem; align-items: baseline; flex-wrap: wrap; padding: .6rem 1rem; border-bottom: 1px solid var(--edge); background: var(--paper); }
+  header h1 { font-size: 1.15rem; margin: 0; font-variant: small-caps; letter-spacing: .05em; }
+  header code { font-size: .8rem; color: #6b5a3e; }
+  header a { color: #7b4a26; font-size: .9rem; }
+  main { display: flex; gap: 1rem; padding: 1rem; align-items: flex-start; }
+  #map { flex: 1; min-width: 0; overflow: auto; background: var(--paper); border: 1px solid var(--edge); }
+  #map svg { display: block; max-width: 100%; height: auto; }
+  #info { width: 17rem; flex: none; position: sticky; top: 1rem; background: var(--paper); border: 1px solid var(--edge); padding: .8rem 1rem; }
+  #info h2 { margin: 0 0 .4rem; font-size: 1.4rem; }
+  #info dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: .25rem .7rem; font-size: .95rem; }
+  #info dt { color: #6b5a3e; }
+  #info dd { margin: 0; }
+  #info p { font-size: .85rem; color: #6b5a3e; margin: .6rem 0 0; }
+  .hx { cursor: crosshair; }
+  .hx:hover, .hx.pinned { fill-opacity: .14; stroke: #b3261e; stroke-width: 2; }
+  #err { color: #b3261e; }
+  @media (max-width: 800px) { main { flex-direction: column; } #info { width: 100%; position: static; } }
+</style>
+</head>
+<body>
+<header>
+  <h1 id="name">hexcrawl</h1>
+  <code id="command"></code>
+  <a href="/map.svg">map.svg</a>
+  <a href="/key.md">key.md</a>
+  <span id="err"></span>
+</header>
+<main>
+  <div id="map"></div>
+  <aside id="info">
+    <h2 id="hid">Hover a hex</h2>
+    <dl id="facts"></dl>
+    <p>Click a hex to pin it; click again to unpin. Reload to see edits to the file.</p>
+  </aside>
+</main>
+<script>
+let state = null, pinned = null;
+const $ = id => document.getElementById(id);
+
+function show(id) {
+  const h = state && state.hexes[id];
+  if (!h) return;
+  $('hid').textContent = id + (state.party === id ? ' · the party' : '');
+  const rows = [['Terrain', h.terrain]];
+  if (h.feet) rows.push(['Height', '≈ ' + h.feet.toLocaleString() + ' ft']);
+  if (h.river) rows.push(['River', h.river]);
+  if (h.road) rows.push(['Road', 'yes']);
+  if (h.settlement) rows.push(['Settlement', h.settlement]);
+  if (h.poi) rows.push(['Point of interest', h.poi]);
+  if (h.hours) rows.push(['Crossing', h.hours.toFixed(1) + ' h off road at normal pace' + (h.road ? ' (less by road)' : '')]);
+  if (h.note) rows.push(['Note', h.note]);
+  const dl = $('facts');
+  dl.replaceChildren();
+  for (const [k, v] of rows) {
+    const dt = document.createElement('dt'); dt.textContent = k;
+    const dd = document.createElement('dd'); dd.textContent = v;
+    dl.append(dt, dd);
+  }
+}
+
+async function load() {
+  const res = await fetch('/api/map');
+  state = await res.json();
+  $('err').textContent = state.error || '';
+  if (!res.ok) return;
+  document.title = state.name + ' · hexcrawl';
+  $('name').textContent = state.name;
+  $('command').textContent = state.file ? state.file : state.command;
+  const map = $('map');
+  // The SVG comes from our own server and is built from escaped text.
+  map.innerHTML = state.svg;
+  map.addEventListener('mouseover', e => {
+    const id = e.target.dataset && e.target.dataset.hex;
+    if (id && !pinned) show(id);
+  });
+  map.addEventListener('click', e => {
+    const t = e.target, id = t.dataset && t.dataset.hex;
+    if (!id) return;
+    document.querySelectorAll('.hx.pinned').forEach(p => p.classList.remove('pinned'));
+    if (pinned === id) { pinned = null; return; }
+    pinned = id; t.classList.add('pinned'); show(id);
+  });
+  if (state.party) show(state.party);
+}
+load().catch(e => { $('err').textContent = String(e); });
+</script>
+</body>
+</html>
