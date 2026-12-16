@@ -184,6 +184,17 @@ func TestLoadReportsEveryProblem(t *testing.T) {
 	}
 }
 
+// A table that fails to load isn't also reported as missing where it's used.
+func TestNoCascadeFromBrokenTable(t *testing.T) {
+	got := loadErrs(t, map[string]string{
+		"a.yaml": "entries: ['{b}']\n",
+		"b.yaml": "entries:\n  - 1-3: x\n  - 5-6: y\n",
+	})
+	if len(got) != 1 || !strings.Contains(got[0], "gap") {
+		t.Errorf("errors = %q, want only b's gap", got)
+	}
+}
+
 func TestCycleDetection(t *testing.T) {
 	got := loadErrs(t, map[string]string{
 		"a.yaml":    "entries: ['{b}']\n",

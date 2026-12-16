@@ -85,8 +85,9 @@ func LoadFiles(files map[string]string) (*Set, error) {
 }
 
 type loader struct {
-	set  *Set
-	errs Errors
+	set    *Set
+	errs   Errors
+	broken map[string]bool // tables that failed to load, so references to them aren't reported again
 }
 
 func (l *loader) errf(file string, line, col int, format string, args ...any) {
@@ -197,6 +198,15 @@ func (l *loader) table(path string, m *yaml.Node, inList bool) {
 		}
 	}
 	t.Name = strings.ToLower(t.Name)
+	added := false
+	defer func() {
+		if !added {
+			if l.broken == nil {
+				l.broken = map[string]bool{}
+			}
+			l.broken[t.Name] = true
+		}
+	}()
 	t.Title = t.Name
 	if n := lookup(m, "title"); n != nil && seen["title"] != nil && strings.TrimSpace(n.Value) != "" {
 		t.Title = strings.TrimSpace(n.Value)
@@ -267,6 +277,7 @@ func (l *loader) table(path string, m *yaml.Node, inList bool) {
 	if t.Ranged {
 		l.ranges(t, diceNode)
 	}
+	added = true
 	l.add(t)
 }
 

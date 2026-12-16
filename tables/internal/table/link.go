@@ -33,6 +33,9 @@ func (l *loader) link() {
 				} else {
 					var ok bool
 					target, ok = l.set.tables[p.name]
+					if !ok && l.broken[p.name] {
+						continue // its own errors are already reported
+					}
 					if !ok {
 						msg := fmt.Sprintf("%s refers to table %q, which doesn't exist", p.src, p.name)
 						if s := l.set.Suggest(p.name); len(s) > 0 {
