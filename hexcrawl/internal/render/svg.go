@@ -550,10 +550,13 @@ func (d *drawer) waterLabels() {
 		d.p(`<text x="%s" y="%s" font-size="10.5" text-anchor="middle" %s>%s</text>`+"\n", f1(sx/n), f1(sy/n+d.s*0.2), halo(2.5), esc(name))
 	}
 	for _, rv := range d.r.Rivers {
-		if rv.Name == "" || len(rv.Hexes) < 4 {
+		if rv.Name == "" || len(rv.Hexes) < 2 {
 			continue
 		}
 		pts, _ := d.riverPoints(rv)
+		if len(pts) < 2 {
+			continue
+		}
 		// Label along the middle of the course, left to right so it reads.
 		k := len(pts) / 2
 		a, b := pts[k-1], pts[k]
@@ -573,9 +576,14 @@ func (d *drawer) waterLabels() {
 
 func (d *drawer) title() {
 	o := d.r.Options
-	d.p(`<text x="26" y="42" font-size="24" font-variant="small-caps" letter-spacing="1.5" fill="%s">%s</text>`+"\n", ink, esc(d.r.Name))
 	sub := fmt.Sprintf("seed %d · %d×%d hexes · %s · %s climate", o.Seed, d.r.Cols, d.r.Rows, coastPhrase(d.r), o.Climate)
-	d.p(`<text x="%s" y="42" font-size="11" font-style="italic" text-anchor="end" fill="%s">%s</text>`+"\n", f1(d.w-56), ink, esc(sub))
+	if d.w < 700 {
+		d.p(`<text x="26" y="32" font-size="22" font-variant="small-caps" letter-spacing="1.5" fill="%s">%s</text>`+"\n", ink, esc(d.r.Name))
+		d.p(`<text x="26" y="50" font-size="11" font-style="italic" fill="%s">%s</text>`+"\n", ink, esc(sub))
+	} else {
+		d.p(`<text x="26" y="42" font-size="24" font-variant="small-caps" letter-spacing="1.5" fill="%s">%s</text>`+"\n", ink, esc(d.r.Name))
+		d.p(`<text x="%s" y="42" font-size="11" font-style="italic" text-anchor="end" fill="%s">%s</text>`+"\n", f1(d.w-56), ink, esc(sub))
+	}
 	// Compass.
 	cx, cy := d.w-36, 38.0
 	d.p(`<g id="compass"><path d="M%s %sl5 14l-5 -4l-5 4z" fill="%s"/><text x="%s" y="%s" font-size="10" text-anchor="middle" fill="%s">N</text></g>`+"\n",
@@ -621,8 +629,8 @@ func (d *drawer) legend() {
 	d.p(`<path d="M%s %sq7 -6 13 0t13 0" fill="none" stroke="%s" stroke-width="2"/><text x="%s" y="%s">River</text>`, f1(x), f1(y), riverBlue, f1(x+32), f1(y+4))
 	x += 72
 	d.p(`<path d="M%s %sl6.5 6.5l-6.5 6.5l-6.5 -6.5z" fill="#fffaf0" stroke="#8b2d2d" stroke-width="1.3"/><text x="%s" y="%s">Point of interest (see key)</text>`, f1(x), f1(y-6.5), f1(x+12), f1(y+4))
-	// Scale bar: as many hexes as make a round distance.
-	hexW := d.s * 1.5
+	// Scale bar: flat-to-flat hex width (centre-to-centre neighbour distance).
+	hexW := d.s * math.Sqrt(3)
 	n := 4
 	miles := float64(n) * d.r.HexMiles
 	sx := 30.0

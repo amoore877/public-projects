@@ -114,4 +114,11 @@ func TestKeySections(t *testing.T) {
 	if !strings.Contains(Key(blank), "_GM's choice_") {
 		t.Error("blank POIs aren't marked for the GM")
 	}
+	r.Settlements[0].Name = "North|Port"
+	r.Settlements[0].Note = "line 1\nline 2"
+	r.Hexes[r.Index(r.Settlements[0].Hex)].Note = "hex line 1\nhex line 2"
+	k2 := Key(r)
+	if !strings.Contains(k2, `North\|Port`) || !strings.Contains(k2, "line 1 line 2") || !strings.Contains(k2, "hex line 1 hex line 2") {
+		t.Errorf("multiline/pipe escaping failed:\n%s", k2)
+	}
 }

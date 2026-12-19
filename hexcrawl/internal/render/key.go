@@ -36,7 +36,7 @@ func Key(r *region.Region) string {
 		b.WriteString("| Name | Size | Hex | Terrain | Notes |\n|---|---|---|---|---|\n")
 		for _, s := range r.Settlements {
 			i := r.Index(s.Hex)
-			fmt.Fprintf(&b, "| %s | %s | %s | %s | %s |\n", s.Name, s.Tier, s.Hex, site(r, i, rivers), cell(s.Note))
+			fmt.Fprintf(&b, "| %s | %s | %s | %s | %s |\n", cell(s.Name), s.Tier, s.Hex, site(r, i, rivers), cell(s.Note))
 		}
 		b.WriteString("\n")
 	}
@@ -51,7 +51,7 @@ func Key(r *region.Region) string {
 			if kind == "" {
 				kind = "_GM's choice_"
 			}
-			fmt.Fprintf(&b, "| %d | %s | %s | %s | %s |\n", p.ID, p.Hex, site(r, r.Index(p.Hex), rivers), kind, cell(p.Note))
+			fmt.Fprintf(&b, "| %d | %s | %s | %s | %s |\n", p.ID, p.Hex, site(r, r.Index(p.Hex), rivers), cell(kind), cell(p.Note))
 		}
 		b.WriteString("\n")
 	}
@@ -137,7 +137,7 @@ func Key(r *region.Region) string {
 			}
 			line := fmt.Sprintf("- **%s** %s", h.ID, strings.Join(parts, " · "))
 			if h.Note != "" {
-				line += " — " + h.Note
+				line += " — " + singleLine(h.Note)
 			}
 			b.WriteString(line + "\n")
 		}
@@ -194,4 +194,8 @@ func thousands(n int) string {
 	return s[:len(s)-3] + "," + s[len(s)-3:]
 }
 
-func cell(s string) string { return strings.ReplaceAll(s, "|", `\|`) }
+var lineReplacer = strings.NewReplacer("\r\n", " ", "\n", " ", "\r", " ")
+
+func singleLine(s string) string { return lineReplacer.Replace(s) }
+
+func cell(s string) string { return strings.ReplaceAll(singleLine(s), "|", `\|`) }
