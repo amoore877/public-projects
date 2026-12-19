@@ -259,6 +259,13 @@ func Describe(d model.Day, seed uint64, prevWet bool) Report {
 		add("Lightning: stay off ridgelines and away from lone trees; metal armour on high ground is a bad idea.")
 		add("Rolling thunder masks noise: hearing-based Perception has disadvantage, sneaking is easier.")
 		slow(PaceSlow)
+		if d.Precip >= 30 {
+			add("Downpour: lightly obscured; disadvantage on Perception that relies on sight or hearing; unprotected flames go out.")
+			add("Streams flood: fords may be impassable and low roads wash out.")
+			slow(PaceHalf)
+		} else if d.Precip >= 12 {
+			add("Heavy rain: lightly obscured; disadvantage on Perception that relies on hearing; tracks wash away.")
+		}
 	case cHeavyRain:
 		add("Heavy rain: lightly obscured; disadvantage on Perception that relies on hearing; tracks wash away.")
 		slow(PaceSlow)

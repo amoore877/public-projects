@@ -74,6 +74,12 @@ func TestExtras(t *testing.T) {
 	if r := Describe(model.Day{TMax: 6, TMin: -1, Precip: 4, Kind: model.KindRain}, 1, false); !has(r, "Night frost") || r.Temp != "cool, frosty dawn" {
 		t.Errorf("frost: %q %s", r.Effects, r.Temp)
 	}
+	if r := Describe(model.Day{TMax: 22, TMin: 15, Precip: 45, Kind: model.KindRain, Thunder: true}, 1, false); r.Headline != cThunder || r.Pace != PaceHalf || !has(r, "Lightning") || !has(r, "Streams flood") {
+		t.Errorf("torrential thunderstorm: %s %v %q", r.Headline, r.Pace, r.Effects)
+	}
+	if r := Describe(model.Day{TMax: 22, TMin: 15, Precip: 20, Kind: model.KindRain, Thunder: true}, 1, false); r.Headline != cThunder || r.Pace != PaceSlow || !has(r, "Lightning") || !has(r, "Heavy rain") {
+		t.Errorf("heavy-rain thunderstorm: %s %v %q", r.Headline, r.Pace, r.Effects)
+	}
 }
 
 func TestTempBands(t *testing.T) {
