@@ -181,6 +181,9 @@ func Start(o StartOptions) (*State, error) {
 		return nil, errors.New("encounters: every must be at least 1 hour, the die at least d2, the chance 0 to the die")
 	}
 	for k, v := range e.Chances {
+		if k != "settlement" && !slices.Contains(region.Biomes, region.Biome(k)) {
+			return nil, fmt.Errorf("encounter chance %s=%d: unknown biome %q", k, v, k)
+		}
 		if v < 0 || v > e.Die {
 			return nil, fmt.Errorf("encounter chance %s=%d: want 0 to %d", k, v, e.Die)
 		}
@@ -421,7 +424,7 @@ func (s *State) StepMinutes(a, b int, pace string, w Weather) (float64, error) {
 	ford := 0.0
 	if s.r.RoadBetween(a, b) {
 		cost = 1
-	} else if hb.River > 0 && s.r.Hexes[a].River == 0 {
+	} else if hb.River > 0 && (s.r.Hexes[a].River == 0 || !s.r.SameRiver(a, b)) {
 		ford = 1
 	}
 	hours := (s.r.HexMiles/mph*cost + ford) / w.Pace
@@ -633,9 +636,15 @@ func (s *State) Step(from int, target string) (int, error) {
 }
 
 // Route plans the quickest path to hex number or settlement name dest at
-// the current pace in today's weather terms (ignoring weather), avoiding
-// water.
-func (s *State) Route(dest string) ([]int, error) {
+// the current pace (ignoring weather), avoiding water.
+func (s *State) Route(dest string) ([]int, error) { return s.RouteAt(dest, s.Pace) }
+
+// RouteAt plans the quickest path to dest at the given pace (ignoring
+// weather), avoiding water and crediting any mid-hex progress into Toward.
+func (s *State) RouteAt(dest, pace string) ([]int, error) {
+	if _, ok := Paces[pace]; !ok {
+		return nil, fmt.Errorf("pace %q: want slow, normal or fast", pace)
+	}
 	to, err := findHex(s.r, dest)
 	if err != nil {
 		return nil, err
@@ -644,15 +653,26 @@ func (s *State) Route(dest string) ([]int, error) {
 		return nil, fmt.Errorf("%s is %s", s.r.Hexes[to].ID, s.r.Hexes[to].Biome)
 	}
 	fair := Weather{Pace: 1}
+	from := s.at()
+	toward := -1
+	if s.Toward != "" {
+		toward = s.r.Index(s.Toward)
+	}
 	cost := func(a, b int) float64 {
-		m, err := s.StepMinutes(a, b, "normal", fair)
+		m, err := s.StepMinutes(a, b, pace, fair)
 		if err != nil {
 			return math.Inf(1)
 		}
+		if a == from && b == toward && s.Progress > 0 {
+			m *= 1 - s.Progress
+		}
 		return m
 	}
-	minStep := s.r.HexMiles / s.Config.MPH * 60
-	p := s.r.Route(s.at(), to, cost, minStep)
+	minStep := s.r.HexMiles / (s.Config.MPH * Paces[pace]) * 60
+	if toward >= 0 && s.Progress > 0 {
+		minStep = 0 // first step can cost less than a full hex
+	}
+	p := s.r.Route(from, to, cost, minStep)
 	if p == nil {
 		return nil, fmt.Errorf("no way overland from %s to %s", s.Hex, s.r.Hexes[to].ID)
 	}
@@ -855,6 +875,10 @@ func (s *State) Status() string {
 	}
 	// The way on: time into each neighbour.
 	b.WriteString("Next hex, hours at this pace today:")
+	if s.Today.Pace <= 0 {
+		b.WriteString(" no safe travel (shelter weather)\n")
+		return b.String()
+	}
 	from := s.at()
 	for d, name := range hexgrid.DirectionNames {
 		j := s.r.Grid().Neighbour(from, d)
@@ -867,6 +891,9 @@ func (s *State) Status() string {
 				fmt.Fprintf(&b, " %s %s", name, s.r.Hexes[j].Biome)
 			}
 			continue
+		}
+		if s.Toward != "" && s.r.Hexes[j].ID == s.Toward && s.Progress > 0 {
+			m *= 1 - s.Progress
 		}
 		fmt.Fprintf(&b, " %s %.1f", name, m/60)
 	}

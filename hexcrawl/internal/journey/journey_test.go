@@ -489,3 +489,41 @@ func TestSupplyDedupAndPerPCWaterMax(t *testing.T) {
 		t.Fatalf("after river refill: Mira=%d Thorin=%d, want 6 and 2", s.PCs[0].Water, s.PCs[1].Water)
 	}
 }
+
+func TestSeparateRiverFordRoutePaceAndShelterStatus(t *testing.T) {
+	path, _ := flat(t, func(r *region.Region) {
+		// River 1 runs 0104 -> 0103; River 2 runs 0204 -> 0203 (separate rivers).
+		r.Hexes[r.Index("0104")].River = 1
+		r.Hexes[r.Index("0103")].River = 1
+		r.Hexes[r.Index("0204")].River = 1
+		r.Hexes[r.Index("0203")].River = 1
+		r.Rivers = []region.River{
+			{ID: 1, Hexes: []string{"0104", "0103"}, Mouth: "0102", Into: "sea"},
+			{ID: 2, Hexes: []string{"0204", "0203"}, Mouth: "0202", Into: "sea"},
+		}
+	})
+	s := start(t, path, nil)
+	// Walking along River 1 (0104 -> 0103): no extra ford hour.
+	along, err := s.StepMinutes(s.r.Index("0104"), s.r.Index("0103"), "normal", Weather{Pace: 1})
+	if err != nil || along != 120 {
+		t.Fatalf("along same river = %v, %v (want 120)", along, err)
+	}
+	// Stepping sideways from River 1 into separate River 2 (0104 -> 0204): +1h ford = 180m.
+	across, err := s.StepMinutes(s.r.Index("0104"), s.r.Index("0204"), "normal", Weather{Pace: 1})
+	if err != nil || across != 180 {
+		t.Fatalf("across different river = %v, %v (want 180)", across, err)
+	}
+	// Shelter weather status says no safe travel.
+	s.Today = Weather{Headline: "Blizzard", Temp: "freezing", Pace: 0, Source: "rolled"}
+	if st := s.Status(); !strings.Contains(st, "no safe travel (shelter weather)") {
+		t.Errorf("shelter status:\n%s", st)
+	}
+	// Unknown biome in Encounters.Chances is rejected.
+	dir := filepath.Dir(path)
+	o := StartOptions{RegionPath: path, StatePath: filepath.Join(dir, "bad.json"), LogPath: filepath.Join(dir, "bad.md"),
+		At: "0104", PCs: []string{"Mira"}, Pace: "normal", Config: DefaultConfig()}
+	o.Config.Encounters.Chances["mountain"] = 3
+	if _, err := Start(o); err == nil {
+		t.Error("expected error for unknown biome 'mountain'")
+	}
+}

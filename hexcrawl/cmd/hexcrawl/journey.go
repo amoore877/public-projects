@@ -92,7 +92,7 @@ func runJourney(args []string, stdout, stderr io.Writer) int {
 			fmt.Fprintln(stderr, "hexcrawl journey move: give --to or steps, not both")
 			return 2
 		case *to != "":
-			route, opErr = s.Route(*to)
+			route, opErr = s.RouteAt(*to, p)
 		case len(pos) == 0:
 			fmt.Fprintln(stderr, "hexcrawl journey move: say where: directions (n ne se s sw nw), hex numbers, or --to")
 			return 2
@@ -192,6 +192,8 @@ func journeyStart(args []string, stdout, stderr io.Writer) int {
 	if *chance != "" {
 		for _, kv := range strings.Split(*chance, ",") {
 			k, v, ok := strings.Cut(strings.TrimSpace(kv), "=")
+			k = strings.ToLower(strings.TrimSpace(k))
+			v = strings.TrimSpace(v)
 			n, err := strconv.Atoi(v)
 			if !ok || err != nil {
 				fmt.Fprintf(stderr, "hexcrawl journey start: --encounter-chance %q: want biome=N pairs\n", kv)
@@ -200,7 +202,7 @@ func journeyStart(args []string, stdout, stderr io.Writer) int {
 			if k == "default" {
 				cfg.Encounters.Default = n
 			} else {
-				cfg.Encounters.Chances[strings.ToLower(k)] = n
+				cfg.Encounters.Chances[k] = n
 			}
 		}
 	}

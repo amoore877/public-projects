@@ -26,6 +26,32 @@ func (r *Region) Downhill(i int) int {
 	return best
 }
 
+// SameRiver reports whether adjacent river hexes a and b lie along the same
+// watercourse (consecutive along a recorded river or its confluence).
+func (r *Region) SameRiver(a, b int) bool {
+	if r.Hexes[a].River == 0 || r.Hexes[b].River == 0 {
+		return false
+	}
+	if len(r.Rivers) == 0 {
+		return r.Downhill(a) == b || r.Downhill(b) == a
+	}
+	aid, bid := r.Hexes[a].ID, r.Hexes[b].ID
+	for _, rv := range r.Rivers {
+		for k := 0; k+1 < len(rv.Hexes); k++ {
+			if (rv.Hexes[k] == aid && rv.Hexes[k+1] == bid) || (rv.Hexes[k] == bid && rv.Hexes[k+1] == aid) {
+				return true
+			}
+		}
+		if len(rv.Hexes) > 0 && rv.Mouth != "" {
+			last := rv.Hexes[len(rv.Hexes)-1]
+			if (last == aid && rv.Mouth == bid) || (last == bid && rv.Mouth == aid) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // rivers picks sources on high, wet ground and runs each downhill until it
 // reaches the sea, a lake, or a river already drawn (where it joins).
 func (gn *gen) rivers() {
