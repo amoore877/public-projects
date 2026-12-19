@@ -67,7 +67,7 @@ func TestDistanceAndParseErrors(t *testing.T) {
 		t.Errorf("distance down 4 rows = %d", d)
 	}
 	g := Grid{Cols: 5, Rows: 5}
-	for _, bad := range []string{"", "12", "0606", "0006", "ab01", "01010"} {
+	for _, bad := range []string{"", "12", "0606", "0006", "ab01", "01010", "+1+1", "03+4"} {
 		if _, err := g.Parse(bad); err == nil {
 			t.Errorf("parse %q: no error", bad)
 		}

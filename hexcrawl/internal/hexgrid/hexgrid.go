@@ -116,6 +116,11 @@ func (g Grid) Parse(id string) (int, error) {
 	if len(id) != 4 {
 		return -1, fmt.Errorf("hex %q: want four digits, column then row (like 0312)", id)
 	}
+	for i := range 4 {
+		if id[i] < '0' || id[i] > '9' {
+			return -1, fmt.Errorf("hex %q: want four digits, column then row (like 0312)", id)
+		}
+	}
 	c, err1 := strconv.Atoi(id[:2])
 	r, err2 := strconv.Atoi(id[2:])
 	if err1 != nil || err2 != nil {

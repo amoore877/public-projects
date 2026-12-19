@@ -298,11 +298,20 @@ func (r *Region) check() error {
 		}
 	}
 	for _, v := range r.Rivers {
+		if len(v.Hexes) == 0 {
+			return fmt.Errorf("river %d: has no hexes", v.ID)
+		}
 		if err := ids(fmt.Sprintf("river %d", v.ID), v.Hexes...); err != nil {
+			return err
+		}
+		if err := ids(fmt.Sprintf("river %d mouth", v.ID), v.Mouth); err != nil {
 			return err
 		}
 	}
 	for _, rd := range r.Roads {
+		if len(rd.Hexes) == 0 {
+			return fmt.Errorf("road %d-%d: has no hexes", rd.From, rd.To)
+		}
 		if err := ids(fmt.Sprintf("road %d-%d", rd.From, rd.To), rd.Hexes...); err != nil {
 			return err
 		}

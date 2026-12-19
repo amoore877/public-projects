@@ -340,6 +340,27 @@ func TestRoadCostUsesRoadBetween(t *testing.T) {
 	}
 }
 
+func TestCheckRejectsBadRiverAndRoad(t *testing.T) {
+	base := func() *Region {
+		return mk(t, Options{Seed: 1, Cols: 3, Rows: 3, Coast: "none", Rivers: -1, Settlements: -1, POIs: -1})
+	}
+	r := base()
+	r.Rivers = []River{{ID: 1, Hexes: nil, Mouth: "0101"}}
+	if err := r.check(); err == nil {
+		t.Error("expected error for empty river hexes")
+	}
+	r = base()
+	r.Rivers = []River{{ID: 1, Hexes: []string{"0101"}, Mouth: "9999"}}
+	if err := r.check(); err == nil {
+		t.Error("expected error for invalid river mouth")
+	}
+	r = base()
+	r.Roads = []Road{{From: 1, To: 2, Hexes: nil}}
+	if err := r.check(); err == nil {
+		t.Error("expected error for empty road hexes")
+	}
+}
+
 func ExampleOptions_Command() {
 	fmt.Println(Options{Seed: 12, Coast: "island"}.Command())
 	// Output: hexcrawl gen --seed 12 --size 24x18 --coast island
