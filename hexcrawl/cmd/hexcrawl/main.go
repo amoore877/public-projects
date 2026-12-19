@@ -20,6 +20,7 @@ import (
 	"strings"
 	"syscall"
 
+	"github.com/amoore877/public-projects/hexcrawl/internal/journey"
 	"github.com/amoore877/public-projects/hexcrawl/internal/region"
 	"github.com/amoore877/public-projects/hexcrawl/internal/render"
 	"github.com/amoore877/public-projects/hexcrawl/internal/web"
@@ -31,7 +32,7 @@ const usage = `hexcrawl %s: hex-crawl regions and journeys for tabletop GMs
 
   hexcrawl gen [flags]                 generate a region (writes BASE.json, BASE.svg, BASE.md)
   hexcrawl render [flags] FILE.json    redraw the map and key from a saved region
-  hexcrawl serve [--port N] [FILE]     view a region in the browser (no FILE: seed 1)
+  hexcrawl serve [--port N] [--journey FILE] [FILE]   view a region in the browser (no FILE: seed 1)
   hexcrawl journey COMMAND [flags]     track a party's travel; "hexcrawl journey help"
   hexcrawl version
 
@@ -119,8 +120,17 @@ func (g *genFlags) options() (region.Options, error) {
 	c, r, ok := strings.Cut(strings.ToLower(*g.size), "x")
 	cols, err1 := strconv.Atoi(c)
 	rows, err2 := strconv.Atoi(r)
-	if !ok || err1 != nil || err2 != nil {
+	if !ok || err1 != nil || err2 != nil || cols < 1 || rows < 1 {
 		return o, fmt.Errorf("size %q: want COLSxROWS, like 24x18", *g.size)
+	}
+	if *g.miles <= 0 {
+		return o, fmt.Errorf("hex-miles %v: must be more than 0", *g.miles)
+	}
+	if *g.coast == "" {
+		return o, fmt.Errorf("coast %q: want one of %s", *g.coast, strings.Join(region.Coasts, ", "))
+	}
+	if *g.climate == "" {
+		return o, fmt.Errorf("climate %q: want cold, temperate or warm", *g.climate)
 	}
 	seed := *g.seed
 	if seed == 0 {
@@ -135,6 +145,7 @@ func runGen(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("hexcrawl gen", flag.ContinueOnError)
 	g := addGenFlags(fs)
 	out := fs.String("out", "", "base name for the files (default region-SEED)")
+	force := fs.Bool("force", false, "replace an existing region file")
 	pos, ok, code := parse(fs, args, "hexcrawl gen [flags]", stderr)
 	if !ok {
 		return code
@@ -148,16 +159,20 @@ func runGen(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "hexcrawl gen:", err)
 		return 2
 	}
+	base := *out
+	if base == "" {
+		base = fmt.Sprintf("region-%d", o.Seed)
+	}
+	base = strings.TrimSuffix(base, ".json")
+	if _, err := os.Stat(base + ".json"); err == nil && !*force {
+		fmt.Fprintf(stderr, "hexcrawl gen: %s.json exists (--force replaces it, or --out picks another name)\n", base)
+		return 2
+	}
 	r, err := region.Generate(o)
 	if err != nil {
 		fmt.Fprintln(stderr, "hexcrawl gen:", err)
 		return 2
 	}
-	base := *out
-	if base == "" {
-		base = fmt.Sprintf("region-%d", r.Options.Seed)
-	}
-	base = strings.TrimSuffix(base, ".json")
 	if err := r.Save(base + ".json"); err != nil {
 		fmt.Fprintln(stderr, "hexcrawl:", err)
 		return 1
@@ -192,7 +207,8 @@ func runRender(args []string, stdout, stderr io.Writer) int {
 	svg := fs.String("svg", "", "SVG file to write (default FILE.svg; - for stdout)")
 	md := fs.String("md", "", "Markdown key to write (default FILE.md; - for stdout)")
 	only := fs.String("only", "", "write just svg or md")
-	pos, ok, code := parse(fs, args, "hexcrawl render [--svg FILE] [--md FILE] [--only svg|md] REGION.json", stderr)
+	journeyFile := fs.String("journey", "", "journey state file, to draw the party and its trail on the SVG")
+	pos, ok, code := parse(fs, args, "hexcrawl render [--svg FILE] [--md FILE] [--only svg|md] [--journey FILE] REGION.json", stderr)
 	if !ok {
 		return code
 	}
@@ -208,6 +224,15 @@ func runRender(args []string, stdout, stderr io.Writer) int {
 	if err != nil {
 		fmt.Fprintln(stderr, "hexcrawl:", err)
 		return 1
+	}
+	style := render.Style{}
+	if *journeyFile != "" {
+		party, trail, err := journeyOverlay(*journeyFile)
+		if err != nil {
+			fmt.Fprintln(stderr, "hexcrawl:", err)
+			return 1
+		}
+		style.Party, style.Trail = party, trail
 	}
 	base := strings.TrimSuffix(pos[0], filepath.Ext(pos[0]))
 	if *svg == "" {
@@ -227,7 +252,7 @@ func runRender(args []string, stdout, stderr io.Writer) int {
 	for _, out := range []struct {
 		path string
 		body func() string
-	}{{*svg, func() string { return render.SVG(r, render.Style{}) }}, {*md, func() string { return render.Key(r) }}} {
+	}{{*svg, func() string { return render.SVG(r, style) }}, {*md, func() string { return render.Key(r) }}} {
 		switch out.path {
 		case "":
 		case "-":
@@ -266,13 +291,42 @@ func runServe(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "hexcrawl serve: port %d: must be 0 to 65535\n", *port)
 		return 2
 	}
+	setGen := false
+	fs.Visit(func(f *flag.Flag) {
+		if f.Name != "port" && f.Name != "journey" {
+			setGen = true
+		}
+	})
+	var jState *journey.State
+	if *journeyFile != "" {
+		var err error
+		jState, err = journey.Load(*journeyFile)
+		if err != nil {
+			fmt.Fprintln(stderr, "hexcrawl:", err)
+			return 1
+		}
+	}
 	var src web.Source
 	if len(pos) == 1 {
+		if setGen {
+			fmt.Fprintln(stderr, "hexcrawl serve: generate flags can't be used with a region file")
+			return 2
+		}
+		if jState != nil && !samePath(pos[0], jState.RegionPath()) {
+			fmt.Fprintf(stderr, "hexcrawl serve: journey %s is for %s, not %s\n", *journeyFile, jState.RegionPath(), pos[0])
+			return 2
+		}
 		src.Path = pos[0]
 		if _, err := region.Load(pos[0]); err != nil {
 			fmt.Fprintln(stderr, "hexcrawl:", err)
 			return 1
 		}
+	} else if jState != nil {
+		if setGen {
+			fmt.Fprintln(stderr, "hexcrawl serve: generate flags can't be used with --journey")
+			return 2
+		}
+		src.Path = jState.RegionPath()
 	} else {
 		if *g.seed == 0 {
 			*g.seed = 1
@@ -290,10 +344,6 @@ func runServe(args []string, stdout, stderr io.Writer) int {
 		src.Region = r
 	}
 	if *journeyFile != "" {
-		if _, _, err := journeyOverlay(*journeyFile); err != nil {
-			fmt.Fprintln(stderr, "hexcrawl:", err)
-			return 1
-		}
 		path := *journeyFile
 		src.Overlay = func() (string, []string, error) { return journeyOverlay(path) }
 	}
@@ -317,4 +367,19 @@ func runServe(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	return 0
+}
+
+func samePath(a, b string) bool {
+	aa, err1 := filepath.Abs(a)
+	bb, err2 := filepath.Abs(b)
+	if err1 != nil || err2 != nil {
+		return filepath.Clean(a) == filepath.Clean(b)
+	}
+	if ra, err := filepath.EvalSymlinks(aa); err == nil {
+		aa = ra
+	}
+	if rb, err := filepath.EvalSymlinks(bb); err == nil {
+		bb = rb
+	}
+	return aa == bb
 }

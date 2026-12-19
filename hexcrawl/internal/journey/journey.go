@@ -128,6 +128,9 @@ func Watch(m int) string {
 // Map is the region the journey crosses.
 func (s *State) Map() *region.Region { return s.r }
 
+// RegionPath is the resolved path to the journey's region file.
+func (s *State) RegionPath() string { return s.path(s.Region) }
+
 // StartOptions start a journey.
 type StartOptions struct {
 	RegionPath  string // as given; stored relative to the state file

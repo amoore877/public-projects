@@ -54,6 +54,13 @@ func TestGenAndRender(t *testing.T) {
 	if code != 0 || !strings.HasPrefix(out, "# ") {
 		t.Fatalf("render md to stdout: %d %q", code, out[:min(40, len(out))])
 	}
+	// gen refuses to overwrite an existing region unless --force is given.
+	if code, _, _ := cli(t, "gen", "--seed", "12", "--size", "12x9", "--out", base); code != 2 {
+		t.Fatalf("gen overwrite without --force: exit %d, want 2", code)
+	}
+	if code, _, errs := cli(t, "gen", "--seed", "12", "--size", "12x9", "--out", base, "--force"); code != 0 {
+		t.Fatalf("gen --force: %d %s", code, errs)
+	}
 }
 
 func TestGenSeedsAreRepeatable(t *testing.T) {
@@ -73,7 +80,7 @@ func TestGenSeedsAreRepeatable(t *testing.T) {
 
 func TestBadArgs(t *testing.T) {
 	for _, args := range [][]string{
-		{}, {"frobnicate"}, {"gen", "--size", "big"}, {"gen", "--coast", "up"}, {"gen", "stray"},
+		{}, {"frobnicate"}, {"gen", "--size", "big"}, {"gen", "--size", "0x0"}, {"gen", "--hex-miles", "0"}, {"gen", "--coast", ""}, {"gen", "--coast", "up"}, {"gen", "stray"},
 		{"render"}, {"render", "--only", "png", "x.json"}, {"serve", "a", "b"}, {"serve", "--port", "70000"},
 		{"gen", "--size", "120x5"},
 	} {
@@ -111,5 +118,26 @@ func TestServeWithoutFileGeneratesSeedOne(t *testing.T) {
 	}
 	if code, _, _ := cli(t, "serve", "--port", "0", filepath.Join(t.TempDir(), "missing.json")); code != 1 {
 		t.Fatalf("serve missing: %d", code)
+	}
+	if code, _, _ := cli(t, "serve", "--port", "0", "--seed", "99", path); code != 2 {
+		t.Fatalf("serve file with --seed: exit %d, want 2", code)
+	}
+	// serve --journey without REGION.json infers the journey's region, and rejects mismatched region files.
+	dir2 := t.TempDir()
+	jpath := filepath.Join(dir2, "journey.json")
+	r, _ := region.Load(path)
+	if code, _, errs := cli(t, "journey", "start", path, "--at", r.Settlements[0].Hex, "--pcs", "Mira", "--state", jpath); code != 0 {
+		t.Fatalf("journey start: %d %s", code, errs)
+	}
+	if code, out, errs := cli(t, "serve", "--port", "0", "--journey", jpath); code != 0 || !strings.Contains(out, "r.json") {
+		t.Fatalf("serve --journey infer region: %d %q %s", code, out, errs)
+	}
+	other := filepath.Join(dir2, "other.json")
+	cli(t, "gen", "--seed", "4", "--size", "8x6", "--out", other)
+	if code, _, _ := cli(t, "serve", "--port", "0", other, "--journey", jpath); code != 2 {
+		t.Fatalf("serve mismatched region+journey: exit %d, want 2", code)
+	}
+	if code, out, errs := cli(t, "render", "--only", "svg", "--svg", "-", "--journey", jpath, path); code != 0 || !strings.Contains(out, `id="party"`) {
+		t.Fatalf("render --journey: %d %s", code, errs)
 	}
 }
