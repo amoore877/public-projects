@@ -83,9 +83,32 @@ func run(args []string, out, errw io.Writer) int {
 			return 0
 		}
 		fmt.Fprintf(errw, "campaign-weather %s: %v\n", args[0], err)
+		var ue usageError
+		if errors.As(err, &ue) {
+			return 2
+		}
 		return 1
 	}
 	return 0
+}
+
+type usageError struct{ err error }
+
+func (u usageError) Error() string { return u.err.Error() }
+func (u usageError) Unwrap() error { return u.err }
+
+func usageErr(err error) error {
+	if err == nil || errors.Is(err, flag.ErrHelp) {
+		return err
+	}
+	return usageError{err}
+}
+
+func quoteArg(s string) string {
+	if strings.ContainsAny(s, " \t\"'\\") {
+		return strconv.Quote(s)
+	}
+	return s
 }
 
 // parse lets positional arguments and flags come in any order.
@@ -93,7 +116,7 @@ func parse(fs *flag.FlagSet, args []string) ([]string, error) {
 	var pos []string
 	for {
 		if err := fs.Parse(args); err != nil {
-			return nil, err
+			return nil, usageErr(err)
 		}
 		if fs.NArg() == 0 {
 			return pos, nil
@@ -294,6 +317,9 @@ func (a *app) fit(args []string) error {
 	if err != nil {
 		return err
 	}
+	if *years < 1 {
+		return usageErr(fmt.Errorf("--years %d: want at least 1", *years))
+	}
 	s, err := a.resolve(strings.Join(pos, " "))
 	if err != nil {
 		return err
@@ -331,7 +357,7 @@ func (a *app) fit(args []string) error {
 func (a *app) getModel(path, station string) (*model.Model, string, error) {
 	if path != "" {
 		m, err := loadModel(path)
-		return m, "--model " + path, err
+		return m, "--model " + quoteArg(path), err
 	}
 	if station == "" {
 		return nil, "", errors.New("give a station ID or name, or --model FILE")
@@ -439,10 +465,17 @@ func (a *app) roll(args []string) error {
 	if *months != "" {
 		names := strings.Split(*months, ",")
 		if len(names) != 12 {
-			return fmt.Errorf("--months has %d names, want 12", len(names))
+			return usageErr(fmt.Errorf("--months has %d names, want 12", len(names)))
 		}
 		for i, n := range names {
-			cal.Months[i] = strings.TrimSpace(n)
+			n = strings.TrimSpace(n)
+			if n == "" {
+				return usageErr(fmt.Errorf("--months: month %d is empty", i+1))
+			}
+			if strings.ContainsAny(n, "|·") {
+				return usageErr(fmt.Errorf("--months: month %d (%q) can't contain '|' or '·'", i+1, n))
+			}
+			cal.Months[i] = n
 		}
 	}
 	switch *format {
@@ -487,6 +520,18 @@ func (a *app) roll(args []string) error {
 	if set["year"] {
 		repro = append(repro, "--year", strconv.Itoa(*year))
 	}
+	if *format != "md" {
+		repro = append(repro, "--format", *format)
+	}
+	if u != render.Metric {
+		repro = append(repro, "--units", string(u))
+	}
+	if *asciiOnly {
+		repro = append(repro, "--ascii")
+	}
+	if *title != "" {
+		repro = append(repro, "--title", strconv.Quote(*title))
+	}
 	notes = append(notes, fmt.Sprintf("Seed %d · starts in %s", *seed, model.MonthNames[*startMonth-1]))
 	h := render.Header{Title: *title, Lines: notes, Reproduce: strings.Join(repro, " ")}
 	if h.Title == "" {
@@ -522,6 +567,9 @@ func (a *app) check(args []string) error {
 	pos, err := parse(fs, args)
 	if err != nil {
 		return err
+	}
+	if *years < 1 {
+		return usageErr(fmt.Errorf("--years %d: want at least 1", *years))
 	}
 	m, _, err := a.getModel(*modelPath, strings.Join(pos, " "))
 	if err != nil {

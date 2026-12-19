@@ -119,7 +119,7 @@ func TestFetchFitRollCheck(t *testing.T) {
 	txt := mustRun(t, "roll", "--model", model, "--days", "3", "--seed", "1", "--format", "text", "--units", "imperial",
 		"--months", "Hammer,Alturiak,Ches,Tarsakh,Mirtul,Kythorn,Flamerule,Eleasis,Eleint,Marpenoth,Uktar,Nightal",
 		"--year", "1492", "--start-month", "12", "--start-day", "31", "--title", "The Sword Coast")
-	for _, want := range []string{"The Sword Coast", "Day 1 · 31 Nightal 1492 · ", "Day 2 · 1 Hammer 1493", "°F", "--model " + model, "--start-day 31", "--year 1492"} {
+	for _, want := range []string{"The Sword Coast", "Day 1 · 31 Nightal 1492 · ", "Day 2 · 1 Hammer 1493", "°F", "--model " + model, "--start-day 31", "--year 1492", "--format text", "--units imperial", `--title "The Sword Coast"`} {
 		if !strings.Contains(txt, want) {
 			t.Errorf("text roll lacks %q:\n%s", want, txt)
 		}
@@ -185,17 +185,29 @@ func TestErrors(t *testing.T) {
 		{"roll", "sitka", "--wetter", "lots"},
 		{"roll", "sitka", "--units", "furlongs"},
 		{"roll", "sitka", "--months", "a,b"},
+		{"roll", "sitka", "--months", "a,b,c,d,e,f,g,h,i,j,k,"},
+		{"roll", "sitka", "--months", "a|b,b,c,d,e,f,g,h,i,j,k,l"},
 		{"roll", "sitka", "--format", "pdf"},
 		{"roll", "sitka", "--start-month", "13"},
 		{"roll", "--model", "/nonexistent.json"},
 		{"roll", "--model", bad},
 		{"roll", "atlantis"},
 		{"check", "--bogus"},
+		{"check", "sitka", "--years", "0"},
 		{"check", "atlantis"},
 	} {
 		if code, _, _ := runCmd(t, args...); code == 0 {
 			t.Errorf("%v: exit 0", args)
 		}
+	}
+	if code, _, _ := runCmd(t, "roll", "--bogus"); code != 2 {
+		t.Errorf("roll --bogus: exit %d, want 2", code)
+	}
+	if code, _, _ := runCmd(t, "check", "sitka", "--years", "-5"); code != 2 {
+		t.Errorf("check --years -5: exit %d, want 2", code)
+	}
+	if got := quoteArg("/tmp/my model.json"); got != `"/tmp/my model.json"` {
+		t.Errorf("quoteArg = %q", got)
 	}
 }
 
