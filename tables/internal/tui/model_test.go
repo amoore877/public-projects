@@ -182,3 +182,39 @@ func TestProgram(t *testing.T) {
 		t.Errorf("final history %v", h)
 	}
 }
+
+func TestMultilinePasteHelpAndSmallQuit(t *testing.T) {
+	s, err := table.LoadFiles(map[string]string{
+		"poem.yaml": "entries:\n  - |\n    line one\n    line two\n",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := New(s, "test", 1)
+	m.Clip = func(string) error { return nil }
+	m.Update(tea.WindowSizeMsg{Width: 80, Height: 20})
+	send(m, "enter", "c")
+	lines := strings.Split(screen(m), "\n")
+	if len(lines) != 20 {
+		t.Errorf("multiline entry broke height: got %d lines, want 20", len(lines))
+	}
+	// Help scrolls on a 16-row terminal so the bottom line can be reached.
+	m.Update(tea.WindowSizeMsg{Width: 80, Height: 16})
+	send(m, "?", "pgdown")
+	if !strings.Contains(screen(m), "Press any key") {
+		t.Errorf("scrolled help should show bottom line:\n%s", screen(m))
+	}
+	send(m, "esc")
+	// Paste into search.
+	send(m, "/")
+	m.Update(tea.PasteMsg{Content: "poem\n"})
+	if m.query != "poem " || len(m.filtered) != 1 {
+		t.Errorf("paste search: query=%q filtered=%v", m.query, m.filtered)
+	}
+	// Small terminal quits on q even while searching.
+	m.Update(tea.WindowSizeMsg{Width: 30, Height: 10})
+	_, cmd := m.Update(key("q"))
+	if cmd == nil {
+		t.Error("expected quit command on small terminal while searching")
+	}
+}

@@ -52,6 +52,7 @@ type Model struct {
 	width, height int
 	focus         pane
 	help          bool
+	helpOff       int
 
 	// table list
 	filtered  []string
@@ -99,6 +100,11 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
 		m.clampAll()
+	case tea.PasteMsg:
+		if m.searching {
+			m.query += oneLine(msg.Content)
+			m.refilter()
+		}
 	case tea.KeyPressMsg:
 		return m, m.key(msg)
 	}
@@ -110,8 +116,28 @@ func (m *Model) key(msg tea.KeyPressMsg) tea.Cmd {
 	if k == "ctrl+c" {
 		return tea.Quit
 	}
+	if m.width < minWidth || m.height < minHeight {
+		if k == "q" {
+			return tea.Quit
+		}
+		return nil
+	}
 	if m.help {
-		m.help = false
+		switch k {
+		case "up", "k":
+			m.helpOff = max(0, m.helpOff-1)
+		case "down", "j":
+			m.helpOff++
+			m.clampHelp()
+		case "pgup":
+			m.helpOff = max(0, m.helpOff-max(1, m.height-3))
+		case "pgdown":
+			m.helpOff += max(1, m.height-3)
+			m.clampHelp()
+		default:
+			m.help = false
+			m.helpOff = 0
+		}
 		return nil
 	}
 	if m.searching {
@@ -399,6 +425,19 @@ func (m *Model) clampAll() {
 	}
 	m.tsel = max(0, min(m.tsel, len(m.rows)-1))
 	m.treeOff = scroll(m.treeOff, m.tsel, l.treeH-2, len(m.rows))
+	m.clampHelp()
+}
+
+func (m *Model) helpLines() []string {
+	lines := append([]string{}, helpText...)
+	lines = append(lines, "", "Press any key to go back (↑/↓ to scroll).")
+	return lines
+}
+
+func (m *Model) clampHelp() {
+	rows := max(1, m.height-2)
+	maxOff := max(0, len(m.helpLines())-rows)
+	m.helpOff = max(0, min(m.helpOff, maxOff))
 }
 
 // scroll keeps sel inside a window of n rows starting at off.
@@ -518,7 +557,7 @@ func (m *Model) renderHistory(l layout) []string {
 	for pos := m.histOff; pos < min(len(m.history), m.histOff+rows); pos++ {
 		i := len(m.history) - 1 - pos
 		n := m.history[i]
-		text := fmt.Sprintf(" %d %s: %s", i+1, n.Table, n.Text())
+		text := fmt.Sprintf(" %d %s: %s", i+1, n.Table, oneLine(n.Text()))
 		lines = append(lines, m.selStyle(i == m.hsel, paneHistory)(fit(text, l.rightW-2)))
 	}
 	if len(lines) == 0 {
@@ -532,7 +571,7 @@ func (m *Model) renderTree(l layout) []string {
 	rows := l.treeH - 2
 	for i := m.treeOff; i < min(len(m.rows), m.treeOff+rows); i++ {
 		r := m.rows[i]
-		text := " " + r.Prefix + r.Describe(m.set)
+		text := " " + r.Prefix + oneLine(r.Describe(m.set))
 		lines = append(lines, m.selStyle(i == m.tsel, paneTree)(fit(text, l.rightW-2)))
 	}
 	return box("Tree", lines, l.rightW, l.treeH, m.focus == paneTree)
@@ -562,7 +601,7 @@ func (m *Model) statusLine() string {
 	if text == "" && m.searching {
 		text = "Type to filter · enter keep · esc clear"
 	}
-	return style.Render(fit(" "+text, m.width))
+	return style.Render(fit(" "+oneLine(text), m.width))
 }
 
 func (m *Model) hints() string {
@@ -609,9 +648,18 @@ var helpText = []string{
 }
 
 func (m *Model) renderHelp() string {
-	lines := append([]string{}, helpText...)
-	lines = append(lines, "", "Press any key to go back.")
+	lines := m.helpLines()
+	m.clampHelp()
+	if m.helpOff < len(lines) {
+		lines = lines[m.helpOff:]
+	}
 	return strings.Join(box("Help", indent(lines), m.width, m.height, true), "\n")
+}
+
+var oneLineReplacer = strings.NewReplacer("\r\n", " ", "\n", " ", "\r", " ", "\t", " ")
+
+func oneLine(s string) string {
+	return oneLineReplacer.Replace(s)
 }
 
 func indent(ls []string) []string {
