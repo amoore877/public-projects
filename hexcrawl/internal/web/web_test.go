@@ -79,6 +79,15 @@ func TestFileSourceAndOverlay(t *testing.T) {
 	if st.File != "r.json" || st.Party != party || !strings.Contains(st.SVG, `id="party"`) {
 		t.Fatalf("file %q party %q", st.File, st.Party)
 	}
+	r.Settlements[0].Note = "the baron's seat"
+	r.Save(path)
+	json.Unmarshal(get(s, "GET", "localhost", "/api/map").Body.Bytes(), &st)
+	if !strings.Contains(st.Hexes[party].Settlement, "the baron's seat") {
+		t.Fatalf("settlement note missing: %q", st.Hexes[party].Settlement)
+	}
+	if svg := get(s, "GET", "localhost", "/map.svg").Body.String(); !strings.Contains(svg, `id="party"`) {
+		t.Fatalf("/map.svg download missing party overlay")
+	}
 	// Edits to the file show on the next request.
 	r.Name = "Renamed"
 	r.Save(path)

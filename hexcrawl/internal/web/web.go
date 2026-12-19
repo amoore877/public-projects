@@ -42,13 +42,14 @@ func New(src Source) *Server { return &Server{src: src} }
 type HexInfo struct {
 	ID         string  `json:"id"`
 	Terrain    string  `json:"terrain"`
-	Feet       int     `json:"feet,omitempty"`
+	Feet       *int    `json:"feet,omitempty"`
 	River      string  `json:"river,omitempty"`
 	Road       bool    `json:"road,omitempty"`
 	Settlement string  `json:"settlement,omitempty"`
 	POI        string  `json:"poi,omitempty"`
 	Note       string  `json:"note,omitempty"`
-	Hours      float64 `json:"hours,omitempty"` // to cross at normal pace, off road
+	Hours      float64 `json:"hours,omitempty"`      // to cross at normal pace, off road (including ford)
+	RoadHours  float64 `json:"road_hours,omitempty"` // when road travel is faster than off road
 }
 
 // State is everything the page needs.
@@ -89,7 +90,11 @@ func (s *Server) state() (State, error) {
 	}
 	rivers := r.RiverNames()
 	for i, h := range r.Hexes {
-		info := HexInfo{ID: h.ID, Terrain: string(h.Biome), Feet: h.Feet(), Road: h.Road, Note: h.Note}
+		info := HexInfo{ID: h.ID, Terrain: string(h.Biome), Road: h.Road, Note: h.Note}
+		if !h.Biome.Water() {
+			ft := h.Feet()
+			info.Feet = &ft
+		}
 		if h.Biome == region.Lake && h.Water != "" {
 			info.Terrain = "lake (" + h.Water + ")"
 		}
@@ -101,6 +106,9 @@ func (s *Server) state() (State, error) {
 		}
 		if sm := r.SettlementByID(h.Settlement); sm != nil {
 			info.Settlement = fmt.Sprintf("%s (%s)", sm.Name, sm.Tier)
+			if sm.Note != "" {
+				info.Settlement += " — " + sm.Note
+			}
 		}
 		if p := r.POIByID(h.POI); p != nil {
 			kind := p.Kind
@@ -114,6 +122,12 @@ func (s *Server) state() (State, error) {
 		}
 		if c := h.Biome.TravelCost(); c > 0 {
 			info.Hours = r.HexMiles / 3 * c
+			if h.River > 0 {
+				info.Hours += 1
+			}
+			if h.Road && r.HexMiles/3 < info.Hours {
+				info.RoadHours = r.HexMiles / 3
+			}
 		}
 		out.Hexes[h.ID] = info
 	}
@@ -157,9 +171,15 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			name = strings.TrimSuffix(filepath.Base(s.src.Path), filepath.Ext(s.src.Path))
 		}
 		if r.URL.Path == "/map.svg" {
+			st := render.Style{}
+			if s.src.Overlay != nil {
+				if party, trail, err := s.src.Overlay(); err == nil {
+					st.Party, st.Trail = party, trail
+				}
+			}
 			w.Header().Set("Content-Type", "image/svg+xml")
 			w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%q", name+".svg"))
-			w.Write([]byte(render.SVG(reg, render.Style{})))
+			w.Write([]byte(render.SVG(reg, st)))
 			return
 		}
 		w.Header().Set("Content-Type", "text/markdown; charset=utf-8")

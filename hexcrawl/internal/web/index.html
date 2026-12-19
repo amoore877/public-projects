@@ -52,12 +52,12 @@ function show(id) {
   if (!h) return;
   $('hid').textContent = id + (state.party === id ? ' · the party' : '');
   const rows = [['Terrain', h.terrain]];
-  if (h.feet) rows.push(['Height', '≈ ' + h.feet.toLocaleString() + ' ft']);
+  if (h.feet !== undefined) rows.push(['Height', '≈ ' + h.feet.toLocaleString() + ' ft']);
   if (h.river) rows.push(['River', h.river]);
   if (h.road) rows.push(['Road', 'yes']);
   if (h.settlement) rows.push(['Settlement', h.settlement]);
   if (h.poi) rows.push(['Point of interest', h.poi]);
-  if (h.hours) rows.push(['Crossing', h.hours.toFixed(1) + ' h off road at normal pace' + (h.road ? ' (less by road)' : '')]);
+  if (h.hours) rows.push(['Crossing', h.hours.toFixed(1) + ' h off road at normal pace' + (h.road_hours ? ' (' + h.road_hours.toFixed(1) + ' h by road)' : '')]);
   if (h.note) rows.push(['Note', h.note]);
   const dl = $('facts');
   dl.replaceChildren();
