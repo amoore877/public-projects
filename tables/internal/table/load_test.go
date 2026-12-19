@@ -163,6 +163,14 @@ func TestLoadErrorsPointAtLines(t *testing.T) {
 			[]string{`{again} needs at least one entry in "t" that doesn't say again`}},
 		{"block literal", map[string]string{"t.yaml": "entries:\n  - |\n    first line\n    then {nope}\n"},
 			[]string{`t.yaml:4: {nope} refers to table "nope"`}},
+		{"reserved name again", map[string]string{"again.yaml": "entries: [a]\n"},
+			[]string{`"again" is a reserved name`}},
+		{"reserved name unique", map[string]string{"t.yaml": "name: unique\nentries: [a]\n"},
+			[]string{`t.yaml:1:7: "unique" is a reserved name`}},
+		{"trailing slash name", map[string]string{"t.yaml": "name: town/\nentries: [a]\n"},
+			[]string{`t.yaml:1:7: "town/" can't name a table`}},
+		{"double slash name", map[string]string{"t.yaml": "name: town//rumor\nentries: [a]\n"},
+			[]string{`t.yaml:1:7: "town//rumor" can't name a table`}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

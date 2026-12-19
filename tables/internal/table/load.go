@@ -184,8 +184,13 @@ func (l *loader) table(path string, m *yaml.Node, inList bool) {
 	}
 	if n := lookup(m, "name"); n != nil && seen["name"] != nil {
 		t.Name = strings.TrimSpace(n.Value)
-		if !validName(t.Name) {
+		switch {
+		case reservedName(t.Name):
+			l.errAt(path, n, "%q is a reserved name and can't name a table", t.Name)
+			return
+		case !validName(t.Name):
 			l.errAt(path, n, "%q can't name a table: use letters, digits, '-', '_' and '/', starting with a letter (and not dice like d6)", t.Name)
+			return
 		}
 	} else if inList {
 		l.errAt(path, m, "a table under tables: needs a name:")
@@ -193,8 +198,13 @@ func (l *loader) table(path string, m *yaml.Node, inList bool) {
 	} else {
 		base := filepath.Base(path)
 		t.Name = strings.TrimSuffix(base, filepath.Ext(base))
-		if !validName(t.Name) {
-			l.errf(path, 0, 0, "the file name %q can't name a table; add name: or rename the file (letters, digits, '-', '_', starting with a letter)", base)
+		switch {
+		case reservedName(t.Name):
+			l.errf(path, 0, 0, "%q is a reserved name and can't name a table; add name: or rename the file", t.Name)
+			return
+		case !validName(t.Name):
+			l.errf(path, 0, 0, "the file name %q can't name a table; add name: or rename the file (letters, digits, '-', '_', '/', starting with a letter)", base)
+			return
 		}
 	}
 	t.Name = strings.ToLower(t.Name)

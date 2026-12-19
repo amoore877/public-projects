@@ -149,7 +149,7 @@ func looksLikeDice(s string) bool {
 // validName reports whether s can name a table. Names that would read as
 // dice ("d6") are refused so "{d6}" is never ambiguous.
 func validName(s string) bool {
-	if s == "" || looksLikeDice(s) {
+	if s == "" || looksLikeDice(s) || strings.HasSuffix(s, "/") || strings.Contains(s, "//") {
 		return false
 	}
 	c := s[0]
@@ -163,4 +163,8 @@ func validName(s string) bool {
 		}
 	}
 	return true
+}
+
+func reservedName(s string) bool {
+	return strings.EqualFold(s, Again) || strings.EqualFold(s, "unique")
 }
