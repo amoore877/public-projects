@@ -30,7 +30,7 @@ const (
 	MaxTerms  = 20
 	MaxNumber = 10000
 	MaxDepth  = 4
-	MaxMod    = 100
+	MaxMod    = 10000
 	MaxResult = 1_000_000_000
 )
 
