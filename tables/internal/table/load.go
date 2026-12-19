@@ -305,8 +305,20 @@ func (l *loader) entry(path string, n *yaml.Node) (Entry, bool) {
 		return e, false
 	}
 	keys := map[string]*yaml.Node{}
+	seen := map[string]*yaml.Node{}
+	dupKey := false
 	for i := 0; i+1 < len(n.Content); i += 2 {
-		keys[n.Content[i].Value] = n.Content[i+1]
+		k := n.Content[i]
+		if prev, dup := seen[k.Value]; dup {
+			l.errAt(path, k, "%s: is given twice (first on line %d)", k.Value, prev.Line)
+			dupKey = true
+			continue
+		}
+		seen[k.Value] = k
+		keys[k.Value] = n.Content[i+1]
+	}
+	if dupKey {
+		return e, false
 	}
 	_, hasText := keys["text"]
 	if len(n.Content) == 2 && !hasText && keys["weight"] == nil && keys["range"] == nil {

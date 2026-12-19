@@ -171,6 +171,10 @@ func TestLoadErrorsPointAtLines(t *testing.T) {
 			[]string{`t.yaml:1:7: "town/" can't name a table`}},
 		{"double slash name", map[string]string{"t.yaml": "name: town//rumor\nentries: [a]\n"},
 			[]string{`t.yaml:1:7: "town//rumor" can't name a table`}},
+		{"duplicate entry key", map[string]string{"t.yaml": "entries:\n  - {text: a, text: b}\n"},
+			[]string{`t.yaml:2:15: text: is given twice (first on line 2)`}},
+		{"duplicate range key", map[string]string{"t.yaml": "entries:\n  - {range: 1-2, range: 3-4, text: a}\n"},
+			[]string{`t.yaml:2:18: range: is given twice (first on line 2)`}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
