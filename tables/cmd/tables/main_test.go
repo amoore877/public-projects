@@ -59,4 +59,15 @@ func TestUsageErrors(t *testing.T) {
 	if code, out, _ := runArgs(t, "list", "--dir", "../../examples"); code != 0 || !strings.Contains(out, "treasure") || !strings.Contains(out, "1d100") {
 		t.Errorf("list: %d %q", code, out)
 	}
+	for _, args := range [][]string{{"-h"}, {"--help"}, {"roll", "-h"}, {"check", "-h"}, {"list", "-h"}} {
+		if code, out, errs := runArgs(t, args...); code != 0 || !strings.Contains(out, "Usage:") || errs != "" {
+			t.Errorf("%v: code=%d out=%q errs=%q", args, code, out, errs)
+		}
+	}
+	if code, out, _ := runArgs(t, "--version"); code != 0 || !strings.Contains(out, version) {
+		t.Errorf("--version: %d %q", code, out)
+	}
+	if code, out, errs := runArgs(t, "roll", "tavern", "--dir", "../../examples"); code != 0 || out == "" || !strings.Contains(errs, "seed: ") {
+		t.Errorf("unseeded roll: code=%d out=%q errs=%q", code, out, errs)
+	}
 }

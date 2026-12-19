@@ -47,25 +47,29 @@ func main() {
 }
 
 func run(args []string, stdout, stderr io.Writer) int {
+	if len(args) > 0 {
+		switch args[0] {
+		case "-h", "--help", "help":
+			fmt.Fprint(stdout, usage)
+			return 0
+		case "--version", "version":
+			fmt.Fprintln(stdout, "tables", version)
+			return 0
+		}
+	}
 	cmd := ""
 	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
 		cmd, args = args[0], args[1:]
 	}
 	switch cmd {
 	case "", "tui":
-		return runTUI(args, stderr)
+		return runTUI(args, stdout, stderr)
 	case "roll":
 		return runRoll(args, stdout, stderr)
 	case "check":
 		return runCheck(args, stdout, stderr)
 	case "list", "ls":
 		return runList(args, stdout, stderr)
-	case "version":
-		fmt.Fprintln(stdout, "tables", version)
-		return 0
-	case "help":
-		fmt.Fprint(stdout, usage)
-		return 0
 	}
 	fmt.Fprintf(stderr, "tables: unknown command %q\n\n%s", cmd, usage)
 	return 2
@@ -90,7 +94,7 @@ func parse(fs *flag.FlagSet, args []string) ([]string, error) {
 func newFlags(name string, stderr io.Writer) (*flag.FlagSet, *string) {
 	fs := flag.NewFlagSet(name, flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	fs.Usage = func() { fmt.Fprint(stderr, usage) }
+	fs.Usage = func() {}
 	dir := fs.String("dir", "", "folder of table files")
 	return fs, dir
 }
@@ -137,6 +141,10 @@ func runRoll(args []string, stdout, stderr io.Writer) int {
 	tree := fs.Bool("tree", false, "show the expansion tree")
 	pos, err := parse(fs, args)
 	if err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			fmt.Fprint(stdout, usage)
+			return 0
+		}
 		return 2
 	}
 	if len(pos) != 1 {
@@ -174,6 +182,9 @@ func runRoll(args []string, stdout, stderr io.Writer) int {
 		}
 		fmt.Fprintln(stdout, n.Text())
 	}
+	if *seedStr == "" {
+		fmt.Fprintf(stderr, "seed: %d\n", seed)
+	}
 	return 0
 }
 
@@ -194,6 +205,10 @@ func runCheck(args []string, stdout, stderr io.Writer) int {
 	fs, dir := newFlags("check", stderr)
 	pos, err := parse(fs, args)
 	if err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			fmt.Fprint(stdout, usage)
+			return 0
+		}
 		return 2
 	}
 	d := *dir
@@ -218,6 +233,10 @@ func runList(args []string, stdout, stderr io.Writer) int {
 	fs, dir := newFlags("list", stderr)
 	pos, err := parse(fs, args)
 	if err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			fmt.Fprint(stdout, usage)
+			return 0
+		}
 		return 2
 	}
 	if len(pos) > 0 {
@@ -242,11 +261,15 @@ func runList(args []string, stdout, stderr io.Writer) int {
 	return 0
 }
 
-func runTUI(args []string, stderr io.Writer) int {
+func runTUI(args []string, stdout, stderr io.Writer) int {
 	fs, dir := newFlags("tables", stderr)
 	seedStr := fs.String("seed", "", "seed for repeatable rolls")
 	pos, err := parse(fs, args)
 	if err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			fmt.Fprint(stdout, usage)
+			return 0
+		}
 		return 2
 	}
 	if len(pos) > 0 {
