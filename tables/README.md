@@ -111,7 +111,7 @@ tables:
 | Key | |
 |---|---|
 | `entries` | Required. A list of entries (below). |
-| `name` | The table's name. Defaults to the file name without its extension. Required under `tables:`. Names are letters, digits, `-`, `_` and `/`, start with a letter, and ignore case. A name that reads as dice (`d6`) is refused. |
+| `name` | The table's name. Defaults to the file's path under the folder, without its extension (e.g. `town/rumor.yaml` → `town/rumor`). Required under `tables:`. Names are letters, digits, `-`, `_` and `/`, start with a letter, and ignore case. A name that reads as dice (`d6`) or is reserved (`again`, `unique`) is refused. |
 | `title` | A display title. Defaults to the name. |
 | `dice` | The die for a ranged table, such as `1d100`, `2d6` or `1d6+1d4`. If you leave it out, it's `1dN`, where N is the top of the highest range (and the ranges must start at 1). Only ranged tables can have it. |
 

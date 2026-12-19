@@ -196,14 +196,20 @@ func (l *loader) table(path string, m *yaml.Node, inList bool) {
 		l.errAt(path, m, "a table under tables: needs a name:")
 		return
 	} else {
-		base := filepath.Base(path)
-		t.Name = strings.TrimSuffix(base, filepath.Ext(base))
+		rel := path
+		if l.set.Dir != "" {
+			if r, err := filepath.Rel(l.set.Dir, path); err == nil {
+				rel = r
+			}
+		}
+		rel = filepath.ToSlash(rel)
+		t.Name = strings.TrimSuffix(rel, filepath.Ext(rel))
 		switch {
 		case reservedName(t.Name):
 			l.errf(path, 0, 0, "%q is a reserved name and can't name a table; add name: or rename the file", t.Name)
 			return
 		case !validName(t.Name):
-			l.errf(path, 0, 0, "the file name %q can't name a table; add name: or rename the file (letters, digits, '-', '_', '/', starting with a letter)", base)
+			l.errf(path, 0, 0, "the file name %q can't name a table; add name: or rename the file (letters, digits, '-', '_', '/', starting with a letter)", rel)
 			return
 		}
 	}

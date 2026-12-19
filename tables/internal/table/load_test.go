@@ -230,3 +230,15 @@ func TestEscapedBraces(t *testing.T) {
 		t.Errorf("got %q, %v", n.Text(), err)
 	}
 }
+
+func TestSubdirectoryDefaultNames(t *testing.T) {
+	s := mustLoad(t, map[string]string{
+		"town/rumor.yaml":    "entries: [baker]\n",
+		"dungeon/rumor.yaml": "entries: [dragon]\n",
+		"mix.yaml":           "entries: ['{town/rumor} and {dungeon/rumor}']\n",
+	})
+	n, err := s.Roll("mix", NewRand(1))
+	if err != nil || n.Text() != "baker and dragon" {
+		t.Errorf("got %q, %v", n.Text(), err)
+	}
+}
