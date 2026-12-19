@@ -237,6 +237,9 @@ func (l *loader) table(path string, m *yaml.Node, inList bool) {
 		} else if !e.HasDice() {
 			l.errAt(path, n, "dice: %s rolls nothing; give dice like 1d100 or 2d6", e)
 			diceNode = nil
+		} else if e.Min() == e.Max() {
+			l.errAt(path, n, "dice: %s always rolls %d; give dice like 1d100 or 2d6", e, e.Min())
+			diceNode = nil
 		} else {
 			t.Dice = e
 		}
@@ -439,7 +442,7 @@ func (e *Entry) pos(off int) (int, int) {
 	return e.textLine, 0
 }
 
-// parseRange reads "01-05", "7", "96-00" ("00" is 100) or "1–5" (en dash).
+// parseRange reads "01-05", "7", "96-00" ("00" is 100), "-2-3", or "1–5" (en dash).
 func parseRange(s string) (int, int, error) {
 	s = strings.TrimSpace(s)
 	s = strings.NewReplacer("–", "-", "—", "-").Replace(s)
@@ -454,18 +457,33 @@ func parseRange(s string) (int, int, error) {
 		if x == "" {
 			return 0, errors.New("a number is missing")
 		}
-		for _, c := range x {
+		neg := false
+		digits := x
+		if strings.HasPrefix(digits, "-") {
+			neg = true
+			digits = digits[1:]
+		}
+		if digits == "" {
+			return 0, fmt.Errorf("%q isn't a whole number", x)
+		}
+		for _, c := range digits {
 			if c < '0' || c > '9' {
 				return 0, fmt.Errorf("%q isn't a whole number", x)
 			}
 		}
-		v, err := strconv.Atoi(x)
+		v, err := strconv.Atoi(digits)
 		if err != nil || v > dice.MaxResult {
 			return 0, fmt.Errorf("%q is too large", x)
 		}
+		if neg {
+			v = -v
+		}
 		return v, nil
 	}
-	a, b, isRange := strings.Cut(s, "-")
+	a, b, isRange := s, "", false
+	if i := strings.IndexByte(s[1:], '-'); i >= 0 {
+		a, b, isRange = s[:i+1], s[i+2:], true
+	}
 	lo, err := num(a)
 	if err != nil {
 		return 0, 0, err

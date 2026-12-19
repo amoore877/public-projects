@@ -55,7 +55,12 @@ func TestParseRange(t *testing.T) {
 		{"00", 100, 100, ""},
 		{" 3 - 4 ", 3, 4, ""},
 		{"1–5", 1, 5, ""},
+		{"-1", -1, -1, ""},
+		{"-4--1", -4, -1, ""},
+		{"-2-3", -2, 3, ""},
+		{" -3 - -1 ", -3, -1, ""},
 		{"5-1", 0, 0, "backwards"},
+		{"-1--4", 0, 0, "backwards"},
 		{"a-3", 0, 0, "whole number"},
 		{"3-", 0, 0, "missing"},
 		{"", 0, 0, "empty"},
@@ -175,6 +180,8 @@ func TestLoadErrorsPointAtLines(t *testing.T) {
 			[]string{`t.yaml:2:15: text: is given twice (first on line 2)`}},
 		{"duplicate range key", map[string]string{"t.yaml": "entries:\n  - {range: 1-2, range: 3-4, text: a}\n"},
 			[]string{`t.yaml:2:18: range: is given twice (first on line 2)`}},
+		{"constant zero dice", map[string]string{"t.yaml": "dice: 1d6*0\nentries:\n  - 0: a\n"},
+			[]string{`t.yaml:1:7: dice: 1d6*0 always rolls 0`}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
