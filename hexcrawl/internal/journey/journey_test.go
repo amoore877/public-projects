@@ -464,3 +464,28 @@ func TestFailedMoveLeavesStateUnchangedAndLoadValidates(t *testing.T) {
 		}
 	}
 }
+
+func TestSupplyDedupAndPerPCWaterMax(t *testing.T) {
+	path, _ := flat(t, func(r *region.Region) {
+		r.Hexes[r.Index("0204")].River = 1
+	})
+	s := start(t, path, func(o *StartOptions) { o.Rations, o.Water = 3, 2 })
+	// Duplicate PC names must not double-apply or bypass non-negative check.
+	if err := s.Supply(-2, 0, []string{"Mira", "mira"}); err != nil {
+		t.Fatal(err)
+	}
+	if s.PCs[0].Rations != 1 {
+		t.Fatalf("Mira rations = %d, want 1", s.PCs[0].Rations)
+	}
+	// Giving Mira extra water only raises Mira's capacity, not Thorin's.
+	if err := s.Supply(0, 4, []string{"Mira"}); err != nil {
+		t.Fatal(err)
+	}
+	s.PCs[1].Water = 0
+	if err := s.Move([]int{s.r.Index("0204")}, "normal"); err != nil {
+		t.Fatal(err)
+	}
+	if s.PCs[0].Water != 6 || s.PCs[1].Water != 2 {
+		t.Fatalf("after river refill: Mira=%d Thorin=%d, want 6 and 2", s.PCs[0].Water, s.PCs[1].Water)
+	}
+}

@@ -30,11 +30,12 @@ var Paces = map[string]float64{"slow": 2.0 / 3, "normal": 1, "fast": 4.0 / 3}
 
 // PC is a player character's supplies. Rations and water are in days.
 type PC struct {
-	Name    string `json:"name"`
-	Rations int    `json:"rations"`
-	Water   int    `json:"water"`
-	Hungry  int    `json:"days_hungry,omitempty"` // days in a row without a ration
-	Thirsty int    `json:"days_thirsty,omitempty"`
+	Name     string `json:"name"`
+	Rations  int    `json:"rations"`
+	Water    int    `json:"water"`
+	WaterMax int    `json:"water_max,omitempty"` // per-PC waterskin capacity (falls back to State.WaterMax)
+	Hungry   int    `json:"days_hungry,omitempty"` // days in a row without a ration
+	Thirsty  int    `json:"days_thirsty,omitempty"`
 }
 
 // Encounters configures encounter checks: every Every hours roll a d Die;
@@ -197,7 +198,7 @@ func Start(o StartOptions) (*State, error) {
 		Weather: o.Weather, WeatherFile: o.WeatherFile, Trail: []string{r.Hexes[at].ID},
 		Log: relTo(dir, o.LogPath), r: r, dir: dir}
 	for _, n := range o.PCs {
-		s.PCs = append(s.PCs, PC{Name: n, Rations: o.Rations, Water: o.Water})
+		s.PCs = append(s.PCs, PC{Name: n, Rations: o.Rations, Water: o.Water, WaterMax: o.Water})
 	}
 	s.Today = s.weatherFor(1)
 	place := s.place(at)
@@ -504,8 +505,8 @@ func (s *State) midnight() {
 		switch {
 		case src != "":
 			p.Thirsty = 0 // drank from the source and refilled skins
-			if p.Water < s.WaterMax {
-				p.Water = s.WaterMax
+			if cap := s.waterMax(k); p.Water < cap {
+				p.Water = cap
 			}
 			drankN++
 		case p.Water >= need:
@@ -561,6 +562,13 @@ func pluralES(n int) string {
 	return "es"
 }
 
+func (s *State) waterMax(k int) int {
+	if s.PCs[k].WaterMax > 0 {
+		return s.PCs[k].WaterMax
+	}
+	return s.WaterMax
+}
+
 // refill tops up everyone's water at a river, lake or settlement.
 func (s *State) refill() {
 	src := s.waterSource(s.at())
@@ -569,9 +577,9 @@ func (s *State) refill() {
 	}
 	low := false
 	for k := range s.PCs {
-		if s.PCs[k].Water < s.WaterMax {
+		if cap := s.waterMax(k); s.PCs[k].Water < cap {
 			low = true
-			s.PCs[k].Water = s.WaterMax
+			s.PCs[k].Water = cap
 		}
 	}
 	if low {
@@ -783,12 +791,16 @@ func (s *State) Supply(rations, water int, names []string) error {
 			who = append(who, k)
 		}
 	}
+	seen := map[int]bool{}
 	for _, n := range names {
 		k := slices.IndexFunc(s.PCs, func(p PC) bool { return strings.EqualFold(p.Name, n) })
 		if k < 0 {
 			return fmt.Errorf("no PC called %q", n)
 		}
-		who = append(who, k)
+		if !seen[k] {
+			seen[k] = true
+			who = append(who, k)
+		}
 	}
 	for _, k := range who {
 		if s.PCs[k].Rations+rations < 0 || s.PCs[k].Water+water < 0 {
@@ -799,9 +811,11 @@ func (s *State) Supply(rations, water int, names []string) error {
 	for _, k := range who {
 		s.PCs[k].Rations += rations
 		s.PCs[k].Water += water
+		if s.PCs[k].Water > s.waterMax(k) {
+			s.PCs[k].WaterMax = s.PCs[k].Water
+		}
 		names2 = append(names2, s.PCs[k].Name)
 	}
-	s.WaterMax = max(s.WaterMax, slices.MaxFunc(s.PCs, func(a, b PC) int { return a.Water - b.Water }).Water)
 	s.logf("Supplies %+d rations, %+d water for %s (%s)", rations, water, strings.Join(names2, ", "), s.supplies())
 	return nil
 }
