@@ -98,6 +98,12 @@ func TestFetchFitRollCheck(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(cache, "models", "USW00025333.json")); err != nil {
 		t.Error("model not cached")
 	}
+	// fetch --refresh invalidates the cached model so stale fits aren't reused.
+	mustRun(t, "fetch", "USW00025333", "--refresh")
+	if _, err := os.Stat(filepath.Join(cache, "models", "USW00025333.json")); !os.IsNotExist(err) {
+		t.Error("fetch --refresh did not invalidate cached model")
+	}
+	mustRun(t, "fit", "USW00025333", "--years", "10", "-o", model)
 
 	md := mustRun(t, "roll", "USW00025333", "--days", "30", "--seed", "42", "--start-month", "11", "--warmer", "-2C", "--wetter", "20%")
 	for _, want := range []string{"# 30 days of weather", "| 30 | 30 November |", "-2.0 °C warmer", "+20% precipitation",

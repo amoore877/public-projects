@@ -194,6 +194,9 @@ func (a *app) fetch(args []string) error {
 	if err := a.ensureData(s, *refresh); err != nil {
 		return err
 	}
+	if *refresh {
+		_ = os.Remove(a.modelPath(s.ID))
+	}
 	obs, err := a.client.LoadDaily(s.ID)
 	if err != nil {
 		return err
@@ -245,18 +248,27 @@ func (a *app) fitStation(s ghcn.Station, opt model.FitOptions) (*model.Model, er
 }
 
 func saveModel(m *model.Model, path string) error {
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
-	f, err := os.Create(path)
+	tmp, err := os.CreateTemp(dir, ".model-*")
 	if err != nil {
 		return err
 	}
-	if err := m.Write(f); err != nil {
-		f.Close()
+	defer os.Remove(tmp.Name())
+	if err := m.Write(tmp); err != nil {
+		tmp.Close()
 		return err
 	}
-	return f.Close()
+	if err := tmp.Chmod(0o644); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	return os.Rename(tmp.Name(), path)
 }
 
 func loadModel(path string) (*model.Model, error) {
@@ -326,6 +338,7 @@ func (a *app) getModel(path, station string) (*model.Model, string, error) {
 	}
 	if ghcn.IsID(station) {
 		if m, err := loadModel(a.modelPath(station)); err == nil {
+			a.backfillStation(m)
 			return m, station, nil
 		}
 	}
@@ -334,11 +347,27 @@ func (a *app) getModel(path, station string) (*model.Model, string, error) {
 		return nil, "", err
 	}
 	if m, err := loadModel(a.modelPath(s.ID)); err == nil {
+		if m.Station.Name == "" && s.Name != "" {
+			m.Station = s
+			_ = saveModel(m, a.modelPath(s.ID))
+		}
 		return m, s.ID, nil
 	}
 	fmt.Fprintf(a.errw, "fitting %s with defaults (run fit to choose years)\n", s.Label())
 	m, err := a.fitStation(s, model.FitOptions{})
 	return m, s.ID, err
+}
+
+func (a *app) backfillStation(m *model.Model) {
+	if m.Station.Name != "" || !ghcn.IsID(m.Station.ID) {
+		return
+	}
+	if st, err := a.client.Stations(a.ctx, false); err == nil {
+		if s, ok := ghcn.Find(st, m.Station.ID); ok {
+			m.Station = s
+			_ = saveModel(m, a.modelPath(s.ID))
+		}
+	}
 }
 
 // parseTemp reads a temperature change such as 5C, -3, 9F or 4°C into °C.
