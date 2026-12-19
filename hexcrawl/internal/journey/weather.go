@@ -33,7 +33,13 @@ func (w Weather) Title() string {
 
 // Hot reports whether the day calls for double water.
 func (w Weather) Hot() bool {
-	return strings.HasPrefix(w.Temp, "hot") || strings.HasPrefix(w.Temp, "scorching") || (w.HighC != nil && *w.HighC >= 32)
+	if strings.HasPrefix(w.Temp, "hot") || strings.HasPrefix(w.Temp, "scorching") {
+		return true
+	}
+	if w.Source == "campaign-weather" && w.Temp != "" {
+		return false
+	}
+	return w.HighC != nil && *w.HighC >= 32
 }
 
 // PaceText describes a pace multiplier the way campaign-weather does.
@@ -76,7 +82,7 @@ func ParseCampaignWeather(data []byte) ([]Weather, error) {
 	var days []Weather
 	var err error
 	switch {
-	case strings.HasPrefix(trim, "{"):
+	case strings.HasPrefix(trim, "{") && strings.HasSuffix(trim, "}"):
 		days, err = parseJSON([]byte(trim))
 	case strings.Contains(text, "| Day | Date |"):
 		days, err = parseMarkdown(text)
@@ -165,45 +171,45 @@ func splitTitle(s string) (string, string) {
 func parseMarkdown(text string) ([]Weather, error) {
 	var out []Weather
 	byDay := map[int]int{}
-	lines := strings.Split(text, "\n")
 	inTable := false
-	for _, ln := range lines {
+	cur := -1
+	for _, ln := range strings.Split(text, "\n") {
 		if strings.HasPrefix(ln, "| Day | Date |") {
 			inTable = true
+			byDay = map[int]int{}
+			cur = -1
 			continue
 		}
-		if !inTable {
-			continue
-		}
-		if !strings.HasPrefix(ln, "|") {
-			if len(out) > 0 {
-				break
+		if inTable {
+			if strings.HasPrefix(ln, "|") {
+				cells := strings.Split(strings.Trim(ln, "|"), "|")
+				if len(cells) < 7 || strings.HasPrefix(strings.TrimSpace(cells[0]), "-") {
+					continue
+				}
+				for i := range cells {
+					cells[i] = strings.TrimSpace(cells[i])
+				}
+				n, err := strconv.Atoi(cells[0])
+				if err != nil {
+					return nil, fmt.Errorf("campaign-weather table: day %q isn't a number", cells[0])
+				}
+				pace, err := paceFromText(cells[6])
+				if err != nil {
+					return nil, fmt.Errorf("campaign-weather table day %d: %v", n, err)
+				}
+				h, t := splitTitle(cells[5])
+				hi, lo := temps(cells[2])
+				byDay[n] = len(out)
+				out = append(out, Weather{Date: cells[1], Headline: h, Temp: t, HighC: hi, LowC: lo, Pace: pace, Source: "campaign-weather"})
+				continue
 			}
-			continue
+			if len(byDay) > 0 {
+				inTable = false
+			} else {
+				continue
+			}
 		}
-		cells := strings.Split(strings.Trim(ln, "|"), "|")
-		if len(cells) < 7 || strings.HasPrefix(strings.TrimSpace(cells[0]), "-") {
-			continue
-		}
-		for i := range cells {
-			cells[i] = strings.TrimSpace(cells[i])
-		}
-		n, err := strconv.Atoi(cells[0])
-		if err != nil {
-			return nil, fmt.Errorf("campaign-weather table: day %q isn't a number", cells[0])
-		}
-		pace, err := paceFromText(cells[6])
-		if err != nil {
-			return nil, fmt.Errorf("campaign-weather table day %d: %v", n, err)
-		}
-		h, t := splitTitle(cells[5])
-		hi, lo := temps(cells[2])
-		byDay[n] = len(out)
-		out = append(out, Weather{Date: cells[1], Headline: h, Temp: t, HighC: hi, LowC: lo, Pace: pace, Source: "campaign-weather"})
-	}
-	// The notes: "**Day 10, 10 November.** flavour" then "- effect" lines.
-	cur := -1
-	for _, ln := range lines {
+		// The notes: "**Day 10, 10 November.** flavour" then "- effect" lines.
 		if m := mdNote.FindStringSubmatch(ln); m != nil {
 			n, _ := strconv.Atoi(m[1])
 			k, ok := byDay[n]

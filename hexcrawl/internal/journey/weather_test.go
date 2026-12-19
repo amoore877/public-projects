@@ -110,3 +110,46 @@ func TestParseRealCampaignWeather(t *testing.T) {
 		t.Fatalf("json: %+v", js)
 	}
 }
+
+func TestWeatherParserEdgeCases(t *testing.T) {
+	// Concatenated Markdown logs keep both tables and attach notes to their own section.
+	md := `# Month 1
+| Day | Date | High / Low | Precip | Snow on ground | Weather | Travel |
+|---:|---|---|---|---|---|---|
+| 1 | 1 May | 32°C / 20°C | — | — | Fair, warm | normal pace |
+
+**Day 1, 1 May.** Month one flavour.
+- Effect one.
+
+# Month 2
+| Day | Date | High / Low | Precip | Snow on ground | Weather | Travel |
+|---:|---|---|---|---|---|---|
+| 1 | 1 June | 35°C / 22°C | — | — | Fair, hot | normal pace |
+
+**Day 1, 1 June.** Month two flavour.
+- Effect two.
+`
+	days, err := ParseCampaignWeather([]byte(md))
+	if err != nil || len(days) != 2 {
+		t.Fatalf("concat markdown: %v %d", err, len(days))
+	}
+	if days[0].Flavour != "Month one flavour." || len(days[0].Effects) != 1 || days[0].Effects[0] != "Effect one." {
+		t.Errorf("month 1 corrupted: %+v", days[0])
+	}
+	if days[1].Flavour != "Month two flavour." || len(days[1].Effects) != 1 || days[1].Effects[0] != "Effect two." {
+		t.Errorf("month 2 missing notes: %+v", days[1])
+	}
+	// 31.6°C rounded to 32°C with Temp="warm" must not trigger Hot(); Temp="hot" does.
+	if days[0].Hot() {
+		t.Error("warm 32°C (rounded) should not trigger Hot()")
+	}
+	if !days[1].Hot() {
+		t.Error("hot 35°C should trigger Hot()")
+	}
+	// Plain text log whose title begins with '{' must parse as text, not JSON.
+	txt := "{Act 1} Winter\n\nDay 1 · 1 January · 2°C/-3°C\n  Fair, cold · normal pace\n  Crisp air.\n"
+	tdays, err := ParseCampaignWeather([]byte(txt))
+	if err != nil || len(tdays) != 1 || tdays[0].Headline != "Fair" {
+		t.Fatalf("brace-title text log: %v %+v", err, tdays)
+	}
+}
