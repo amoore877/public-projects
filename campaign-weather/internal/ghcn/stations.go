@@ -109,11 +109,20 @@ func rank(s Station) int {
 	return r
 }
 
+func searchWords(query string) []string {
+	return strings.FieldsFunc(strings.ToUpper(query), func(r rune) bool {
+		return r == ' ' || r == '\t' || r == '\n' || r == '\r' || r == ',' || r == ';' || r == '(' || r == ')'
+	})
+}
+
 // Search returns stations whose name (plus state and ID) contains every word
 // of query, case-insensitively, best reference stations first. limit <= 0
 // means no limit.
 func Search(st []Station, query string, limit int) []Station {
-	words := strings.Fields(strings.ToUpper(query))
+	words := searchWords(query)
+	if len(words) == 0 {
+		return nil
+	}
 	var out []Station
 	for _, s := range st {
 		hay := strings.ToUpper(s.Name + " " + s.State + " " + s.ID)

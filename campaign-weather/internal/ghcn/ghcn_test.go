@@ -79,6 +79,15 @@ func TestSearch(t *testing.T) {
 	if got := Search(st, "Sitka ak", 1); len(got) != 1 {
 		t.Errorf("limit: %d results", len(got))
 	}
+	if got := Search(st, "Sitka, AK", 1); len(got) != 1 || got[0].ID != "USW00025333" {
+		t.Errorf("comma query: %v", got)
+	}
+	if got := Search(st, "SITKA AP, AK (USW00025333)", 1); len(got) != 1 || got[0].ID != "USW00025333" {
+		t.Errorf("label query: %v", got)
+	}
+	if got := Search(st, ",,,", 0); len(got) != 0 {
+		t.Errorf("punctuation-only query: %v", got)
+	}
 	if got := Search(st, "sitka phoenix", 0); len(got) != 0 {
 		t.Errorf("all words must match: %v", got)
 	}
