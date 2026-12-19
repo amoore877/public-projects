@@ -1,0 +1,5 @@
+# built binaries
+/campaign-weather
+/cmd/campaign-weather/campaign-weather
+*.test
+*.out
