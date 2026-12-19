@@ -111,13 +111,23 @@ var ErrNoData = errors.New("not enough data")
 
 // Fit builds a model from a station's observations.
 func Fit(st ghcn.Station, all []ghcn.Obs, opt FitOptions) (*Model, error) {
+	if opt.Years < 0 {
+		return nil, fmt.Errorf("years %d: want at least 1", opt.Years)
+	}
+	if opt.WetThreshold < 0 {
+		return nil, fmt.Errorf("wet threshold %g: can't be negative", opt.WetThreshold)
+	}
 	opt = opt.withDefaults()
 	if len(all) == 0 {
 		return nil, fmt.Errorf("%s: %w", st.ID, ErrNoData)
 	}
 	from, to := opt.span(all)
 	obs := Window(all, from, to)
-	m := &Model{Version: Version, Station: st, FirstYear: from, LastYear: to, WetThreshold: opt.WetThreshold}
+	firstYear, lastYear := from, to
+	if len(obs) > 0 {
+		firstYear, lastYear = obs[0].Date.Year(), obs[len(obs)-1].Date.Year()
+	}
+	m := &Model{Version: Version, Station: st, FirstYear: firstYear, LastYear: lastYear, WetThreshold: opt.WetThreshold}
 	thr := opt.WetThreshold
 
 	// Precipitation occurrence and amounts.
@@ -168,7 +178,11 @@ func Fit(st ghcn.Station, all []ghcn.Obs, opt FitOptions) (*Model, error) {
 		mo := &m.Months[mi]
 		mo.Days = prcpDays[mi]
 		t := trans[mi]
-		mo.PWetAfterDry = ratio(t[0], t[1])
+		if t[0]+t[1] == 0 && t[3] > 0 {
+			mo.PWetAfterDry = 1
+		} else {
+			mo.PWetAfterDry = ratio(t[0], t[1])
+		}
 		if t[2]+t[3] >= 5 {
 			mo.PWetAfterWet = ratio(t[2], t[3])
 		} else {

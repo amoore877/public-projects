@@ -210,7 +210,7 @@ func TestFitEdgeCases(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if m.LastYear != 2002 || m.FirstYear != 1998 || m.HasFlags || m.Snow.FromData || m.Snow.Ratio != 10 {
+	if m.LastYear != 2002 || m.FirstYear != 2000 || m.HasFlags || m.Snow.FromData || m.Snow.Ratio != 10 {
 		t.Errorf("defaults: %d–%d flags %v snow %+v", m.FirstYear, m.LastYear, m.HasFlags, m.Snow)
 	}
 	if m.Months[0].TMaxSD != 3 {
@@ -319,5 +319,25 @@ func TestObservedGaps(t *testing.T) {
 	s := m.Observed(obs)
 	if s.Months[0].Days != 62 || s.Seasons[0].NWet == 0 || math.Abs(s.Seasons[0].Dry-2) > 0.01 {
 		t.Errorf("observed stats %+v %+v", s.Months[0], s.Seasons[0])
+	}
+}
+
+func TestStationaryZeroAndActualYearSpan(t *testing.T) {
+	if got := stationary(0, 1); got != 0 {
+		t.Errorf("stationary(0, 1) = %v, want 0", got)
+	}
+	obs := synth(3, false) // 2000-2002
+	m, err := Fit(ghcn.Station{ID: "USW00000001"}, obs, FitOptions{Years: 30})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.FirstYear != 2000 || m.LastYear != 2002 {
+		t.Errorf("years = %d–%d, want 2000–2002", m.FirstYear, m.LastYear)
+	}
+	if _, err := Fit(ghcn.Station{ID: "USW00000001"}, obs, FitOptions{Years: -5}); err == nil {
+		t.Error("negative years should fail")
+	}
+	if _, err := Fit(ghcn.Station{ID: "USW00000001"}, obs, FitOptions{WetThreshold: -1}); err == nil {
+		t.Error("negative wet threshold should fail")
 	}
 }

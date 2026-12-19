@@ -66,6 +66,9 @@ func (m Month) WetFraction() float64 {
 }
 
 func stationary(p01, p11 float64) float64 {
+	if p01 <= 0 {
+		return 0
+	}
 	d := 1 - p11 + p01
 	if d <= 0 {
 		return 1
