@@ -325,6 +325,21 @@ func TestTinyAndHugeMaps(t *testing.T) {
 	}
 }
 
+func TestRoadCostUsesRoadBetween(t *testing.T) {
+	r := mk(t, Options{Seed: 1, Cols: 3, Rows: 3, Coast: "none", Rivers: -1, Settlements: -1, POIs: -1})
+	// Road bends 0101 -> 0201 -> 0102; 0101 and 0102 are adjacent but not joined.
+	a, b, c := r.Index("0101"), r.Index("0201"), r.Index("0102")
+	r.Hexes[a].Biome, r.Hexes[b].Biome, r.Hexes[c].Biome = Plains, Plains, Mountains
+	r.Hexes[a].Road, r.Hexes[b].Road, r.Hexes[c].Road = true, true, true
+	r.Roads = []Road{{From: 1, To: 2, Hexes: []string{"0101", "0201", "0102"}}}
+	if got := r.roadCost(a, b); got != 0.35 {
+		t.Errorf("connected road segment cost = %v, want 0.35", got)
+	}
+	if got := r.roadCost(a, c); got != Mountains.TravelCost() {
+		t.Errorf("unconnected adjacent road hexes cost = %v, want %v", got, Mountains.TravelCost())
+	}
+}
+
 func ExampleOptions_Command() {
 	fmt.Println(Options{Seed: 12, Coast: "island"}.Command())
 	// Output: hexcrawl gen --seed 12 --size 24x18 --coast island

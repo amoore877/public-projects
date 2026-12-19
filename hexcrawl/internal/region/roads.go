@@ -15,7 +15,7 @@ func (r *Region) roadCost(a, b int) float64 {
 	if h.Biome.Water() {
 		return math.Inf(1)
 	}
-	if h.Road && r.Hexes[a].Road {
+	if r.RoadBetween(a, b) {
 		return 0.35
 	}
 	c := h.Biome.TravelCost()
