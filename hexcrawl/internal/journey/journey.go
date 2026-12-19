@@ -338,6 +338,15 @@ func (s *State) Pending() []string { return s.pending }
 
 func (s *State) at() int { return s.r.Index(s.Hex) }
 
+// loc is the hex the party occupies for camp, encounters, water and weather:
+// Toward when part-way into a hex, else Hex.
+func (s *State) loc() int {
+	if s.Toward != "" {
+		return s.r.Index(s.Toward)
+	}
+	return s.at()
+}
+
 // logf adds a stamped log line: time, day, watch and hex.
 func (s *State) logf(format string, a ...any) string {
 	line := fmt.Sprintf(format, a...)
@@ -384,7 +393,7 @@ func (s *State) weatherFor(d int) Weather {
 	if d-1 < len(s.Weather) {
 		return s.Weather[d-1]
 	}
-	return Roll(s.Seed, d, s.r.Hexes[s.at()].Temperature)
+	return Roll(s.Seed, d, s.r.Hexes[s.loc()].Temperature)
 }
 
 // StepMinutes is how long it takes to go from hex a into adjacent hex b at
@@ -440,15 +449,11 @@ func (s *State) advance(m int, travelling bool) {
 	s.Minutes = end
 }
 
-// check runs encounter check number k in the party's hex (or, on the
-// move, the hex it's heading into).
+// check runs encounter check number k in the party's current hex (Toward
+// when part-way into a hex, whether travelling or camped mid-hex).
 func (s *State) check(k int, travelling bool) {
 	e := s.Config.Encounters
-	i := s.at()
-	if travelling && s.Toward != "" {
-		i = s.r.Index(s.Toward)
-	}
-	h := s.r.Hexes[i]
+	h := s.r.Hexes[s.loc()]
 	chance := e.Chance(h)
 	rng := rand.New(rand.NewPCG(s.Seed^0x454e434f554e54, uint64(k)))
 	roll := rng.IntN(e.Die) + 1
@@ -468,50 +473,72 @@ func (s *State) check(k int, travelling bool) {
 // a day's water (two on a hot day or in desert), refilling first from a
 // river, lake or settlement. Then the new day's weather.
 func (s *State) midnight() {
-	i := s.at()
+	i := s.loc()
 	h := s.r.Hexes[i]
 	s.pending = append(s.pending, fmt.Sprintf("- `%s` **[D%d · end of day · %s]** %s miles, %d hex%s, %d encounter check%s, %d encounter%s",
-		"24:00", s.Day()-1, s.Hex, trim(s.DayMiles), s.DayHexes, pluralES(s.DayHexes), s.DayChecks, plural(s.DayChecks), s.DayEnc, plural(s.DayEnc)))
+		"24:00", s.Day()-1, h.ID, trim(s.DayMiles), s.DayHexes, pluralES(s.DayHexes), s.DayChecks, plural(s.DayChecks), s.DayEnc, plural(s.DayEnc)))
 	need := 1
 	if s.Today.Hot() || h.Biome == region.Desert {
 		need = 2
 	}
 	src := s.waterSource(i)
 	var notes []string
+	ate, drankN := 0, 0
 	for k := range s.PCs {
 		p := &s.PCs[k]
 		if p.Rations > 0 {
 			p.Rations--
 			p.Hungry = 0
+			ate++
 		} else {
 			p.Hungry++
 			notes = append(notes, fmt.Sprintf("%s has no rations (%d day%s without food)", p.Name, p.Hungry, plural(p.Hungry)))
 		}
 		switch {
 		case src != "":
-			p.Thirsty = 0 // drank from the source, not the skins
+			p.Thirsty = 0 // drank from the source and refilled skins
+			if p.Water < s.WaterMax {
+				p.Water = s.WaterMax
+			}
+			drankN++
 		case p.Water >= need:
 			p.Water -= need
 			p.Thirsty = 0
+			drankN++
 		default:
 			p.Water = 0
 			p.Thirsty++
 			notes = append(notes, fmt.Sprintf("%s is short of water (%d day%s)", p.Name, p.Thirsty, plural(p.Thirsty)))
 		}
 	}
+	var food string
+	switch ate {
+	case len(s.PCs):
+		food = "Ate a ration"
+	case 0:
+		food = "No rations left"
+	default:
+		food = fmt.Sprintf("%d of %d ate a ration", ate, len(s.PCs))
+	}
 	drank := "drank a day's water each"
 	if need > 1 {
 		drank = fmt.Sprintf("drank %d days' water each (heat)", need)
 	}
-	if src != "" {
+	switch {
+	case src != "":
 		drank = "drank from the " + src
+	case drankN == len(s.PCs):
+	case drankN == 0:
+		drank = "out of water"
+	default:
+		drank = fmt.Sprintf("%d of %d had enough water", drankN, len(s.PCs))
 	}
-	line := "  - Ate a ration and " + drank + " · " + s.supplies()
+	line := "  - " + food + " and " + drank + " · " + s.supplies()
 	s.pending = append(s.pending, line)
 	for _, n := range notes {
 		s.pending = append(s.pending, "  - ⚠️ "+n)
 	}
-	s.DayMiles, s.DayHexes, s.DayChecks, s.DayEnc = 0, 0, 0, 0
+	s.DayMiles, s.DayHexes, s.DayChecks, s.DayEnc, s.Travelled = 0, 0, 0, 0, 0
 	prev := s.Today
 	s.Today = s.weatherFor(s.Day())
 	if prev.Source == "campaign-weather" && s.Today.Source == "rolled" {
@@ -657,14 +684,20 @@ func (s *State) Move(hexes []int, pace string) error {
 				continue
 			}
 			need := int(math.Ceil(full*(1-s.Progress) - 1e-9))
-			if need <= avail {
-				s.advance(need, true)
+			step := min(need, avail)
+			toMid := (s.Minutes/1440+1)*1440 - s.Minutes
+			if step > toMid {
+				step = toMid
+			}
+			s.advance(step, true)
+			if step == need {
 				s.Progress = 1
 				break
 			}
-			s.advance(avail, true)
-			s.Progress += float64(avail) / full
-			s.logf("Day's travel done %s of the way into %s", percent(s.Progress), s.Toward)
+			s.Progress += float64(step) / full
+			if s.Travelled >= budget {
+				s.logf("Day's travel done %s of the way into %s", percent(s.Progress), s.Toward)
+			}
 		}
 		s.Toward, s.Progress = "", 0
 		s.Hex = s.r.Hexes[to].ID
@@ -692,12 +725,16 @@ func (s *State) Move(hexes []int, pace string) error {
 
 func percent(p float64) string { return fmt.Sprintf("%.0f%%", p*100) }
 
-// camp makes camp in the current hex until setting-out time.
+// camp makes camp in the current hex (or part-way into Toward) until setting-out time.
 func (s *State) camp() {
+	where := s.place(s.loc())
+	if s.Toward != "" {
+		where += " (part-way)"
+	}
 	if s.Travelled > 0 {
-		s.logf("Made camp in %s after %s of travel", s.place(s.at()), hm(s.Travelled))
+		s.logf("Made camp in %s after %s of travel", where, hm(s.Travelled))
 	} else {
-		s.logf("Camped in %s until morning", s.place(s.at()))
+		s.logf("Camped in %s until morning", where)
 	}
 	day := s.Minutes % 1440
 	wait := s.Config.StartHour*60 - day

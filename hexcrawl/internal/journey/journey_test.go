@@ -388,3 +388,48 @@ func TestRolledWeather(t *testing.T) {
 		t.Fatal("no hand-over from the weather log")
 	}
 }
+
+func TestMidHexCampAndMidnightReset(t *testing.T) {
+	// Settlement at 0104 (free water, 0 encounters); Desert at 0204 (2x water, high encounters).
+	path, _ := flat(t, func(r *region.Region) {
+		r.Settlements = []region.Settlement{{ID: 1, Name: "Oasis", Tier: region.Town, Hex: "0104"}}
+		r.Hexes[r.Index("0104")].Settlement = 1
+		r.Hexes[r.Index("0204")].Biome = region.Desert
+	})
+	s := start(t, path, func(o *StartOptions) {
+		o.Rations, o.Water = 2, 2
+		o.Config.TravelHours = 2 // 0204 desert takes 3h, so camping mid-hex at 67%
+		o.Config.Encounters.Chances = map[string]int{"settlement": 0, "desert": 6}
+	})
+	if err := s.Move([]int{s.r.Index("0204")}, "normal"); err != nil {
+		t.Fatal(err)
+	}
+	// Overnight camp mid-hex in desert should consume 2 water (not drink from Oasis) and roll desert encounters.
+	if s.PCs[0].Water != 0 {
+		t.Errorf("water after mid-hex desert camp = %d, want 0", s.PCs[0].Water)
+	}
+	if s.Encounters == 0 {
+		t.Error("expected desert encounter while camped mid-hex in desert")
+	}
+	// Short rests crossing midnight must reset Travelled so next day has full travel budget.
+	s2 := start(t, path, func(o *StartOptions) { o.Rations, o.Water = 0, 0 })
+	if err := s2.Move([]int{s2.r.Index("0204")}, "normal"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s2.Rest(6); err != nil { // 11:00 -> 17:00
+		t.Fatal(err)
+	}
+	if err := s2.Rest(6); err != nil { // 17:00 -> 23:00
+		t.Fatal(err)
+	}
+	if err := s2.Rest(4); err != nil { // 23:00 -> 03:00 (crosses midnight)
+		t.Fatal(err)
+	}
+	if s2.Travelled != 0 {
+		t.Errorf("Travelled after crossing midnight = %d, want 0", s2.Travelled)
+	}
+	log := strings.Join(s2.Pending(), "\n")
+	if strings.Contains(log, "Ate a ration") {
+		t.Errorf("starving party log should not say Ate a ration:\n%s", log)
+	}
+}
