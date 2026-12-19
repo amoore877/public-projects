@@ -294,10 +294,17 @@ func Load(path string) (*State, error) {
 	if _, err := r.Hex(s.Hex); err != nil {
 		return nil, fmt.Errorf("%s: party hex: %v", path, err)
 	}
+	if s.Toward != "" {
+		if _, err := r.Hex(s.Toward); err != nil {
+			return nil, fmt.Errorf("%s: toward hex: %v", path, err)
+		}
+	}
 	if _, ok := Paces[s.Pace]; !ok {
 		return nil, fmt.Errorf("%s: pace %q", path, s.Pace)
 	}
-	if len(s.PCs) == 0 || s.Config.Encounters.Every < 1 || s.Config.Encounters.Die < 2 || s.Config.MPH <= 0 {
+	if len(s.PCs) == 0 || s.Minutes < 0 || s.Config.Encounters.Every < 1 || s.Config.Encounters.Die < 2 ||
+		s.Config.MPH <= 0 || s.Config.TravelHours < 1 || s.Config.TravelHours > 24 ||
+		s.Config.StartHour < 0 || s.Config.StartHour > 23 {
 		return nil, fmt.Errorf("%s: incomplete journey", path)
 	}
 	return &s, nil
@@ -650,6 +657,11 @@ func (s *State) Route(dest string) ([]int, error) {
 func (s *State) Move(hexes []int, pace string) error {
 	if _, ok := Paces[pace]; !ok {
 		return fmt.Errorf("pace %q: want slow, normal or fast", pace)
+	}
+	for _, to := range hexes {
+		if hb := s.r.Hexes[to]; hb.Biome.Water() {
+			return fmt.Errorf("%s is %s: the party can't walk into it", hb.ID, hb.Biome)
+		}
 	}
 	if pace != s.Pace {
 		s.Pace = pace

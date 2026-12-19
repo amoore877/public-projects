@@ -134,9 +134,11 @@ func runJourney(args []string, stdout, stderr io.Writer) int {
 		return 0
 	}
 	printPending(stdout, s.Pending())
-	if err := s.Save(*state); err != nil {
-		fmt.Fprintln(stderr, "hexcrawl:", err)
-		return 1
+	if opErr == nil || len(s.Pending()) > 0 {
+		if err := s.Save(*state); err != nil {
+			fmt.Fprintln(stderr, "hexcrawl:", err)
+			return 1
+		}
 	}
 	if opErr != nil {
 		fmt.Fprintln(stderr, "hexcrawl journey:", opErr)

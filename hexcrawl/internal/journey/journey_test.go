@@ -433,3 +433,34 @@ func TestMidHexCampAndMidnightReset(t *testing.T) {
 		t.Errorf("starving party log should not say Ate a ration:\n%s", log)
 	}
 }
+
+func TestFailedMoveLeavesStateUnchangedAndLoadValidates(t *testing.T) {
+	path, _ := flat(t, func(r *region.Region) {
+		r.Hexes[r.Index("0105")].Biome = region.Lake
+	})
+	s := start(t, path, nil)
+	s.Toward, s.Progress = "0204", 0.5
+	s.pending = nil
+	if err := s.Move([]int{s.r.Index("0105")}, "fast"); err == nil {
+		t.Fatal("expected error walking into lake")
+	}
+	if s.Pace != "normal" || s.Toward != "0204" || s.Progress != 0.5 || len(s.Pending()) != 0 {
+		t.Fatalf("failed move mutated state: pace=%s toward=%s progress=%v pending=%v", s.Pace, s.Toward, s.Progress, s.Pending())
+	}
+	dir := t.TempDir()
+	jpath := filepath.Join(dir, "j.json")
+	for name, mutate := range map[string]func(*State){
+		"bad toward":     func(st *State) { st.Toward = "9999" },
+		"zero travel":    func(st *State) { st.Config.TravelHours = 0 },
+		"negative mins":  func(st *State) { st.Minutes = -10 },
+	} {
+		st := start(t, path, nil)
+		mutate(st)
+		if err := st.Save(jpath); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := Load(jpath); err == nil {
+			t.Errorf("%s: Load should fail", name)
+		}
+	}
+}
